@@ -1,0 +1,34 @@
+# What the remake of the Starship Phoenix changes on its own map only. Read by rac3-play.exe (engine remake.rs) at the start.
+map 3
+# old moving bodies that new parts of the ship stand in for
+hide 1ea3 1e97 1ecf 1e99 1e9c 1ef0 1e9e 1987 1e96 1ea0
+# the walkable cargo bay lies in the memory of the crater collision
+craters 0
+room f5f80 1dc7d7fe 1e9200 a46a00
+# the ship from outside, seen in the film before the landing, stays the disc's own
+place 125.828 362.823 338.607
+place 238.278 277.666 332.986
+place 13.378 277.666 332.986
+place 125.828 219.122 390.818
+place 125.828 341.25 373.92
+place 125.828 390.119 373.624
+place 125.828 438.218 371.86
+# old parts without their painted reflection
+bare 176.8429 175.0520 111.2693
+bare 176.8429 154.1140 111.2693
+bare 136.3849 175.0520 111.2693
+bare 136.3849 154.1140 111.2693
+bare 139.0867 252.6236 116.6592
+bare 139.0867 259.1791 116.6592
+bare 139.0867 269.6709 116.6592
+bare 139.0867 276.2224 116.6592
+bare 174.7964 276.3604 116.7818
+bare 174.7964 269.6055 116.7818
+bare 174.7964 259.4648 116.7818
+bare 174.7964 252.7531 116.7818
+bare 156.8510 167.3909 118.1477
+bare 156.8510 167.3909 118.1477
+bare 156.8510 167.3909 118.1477
+# picture pages of the new parts
+lamps 1082 1137
+budget 780000

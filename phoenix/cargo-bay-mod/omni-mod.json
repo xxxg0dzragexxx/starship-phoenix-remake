@@ -1,0 +1,30 @@
+{
+  "format": 2,
+  "id": "phoenix-room",
+  "name": "Starship Phoenix remake: cargo bay",
+  "version": "1.0.0",
+  "author": "T00Sp00kyFoU",
+  "description": "Lets you walk through the round door into the new cargo bay. Belongs to the Starship Phoenix remake, keep it on.",
+  "license": "GPL-3.0-or-later",
+  "type": "script",
+  "api": "1.3",
+  "scripts": [
+    "main.luau"
+  ],
+  "games": {
+    "rac3": [
+      "pal"
+    ]
+  },
+  "hooks": [],
+  "optional_hooks": [],
+  "settings": [
+    {
+      "key": "on",
+      "name": "Walkable cargo bay",
+      "type": "bool",
+      "default": true,
+      "description": "Go back to the hall before you switch this off."
+    }
+  ]
+}

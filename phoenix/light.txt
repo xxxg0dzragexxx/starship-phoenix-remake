@@ -1,0 +1,443 @@
+light steps 1
+? 84 564
+let light=sunEdge(p,z,d,g);if(pageRough>=0. && kind!=7u){m=pageFinish(m,pageRough);}let light=sunEdge(p,z,d,g);var bareMetal=0.;var lampGlow=0.;var steelSheet=false;if(pageRough>=0. && kind!=7u){m=pageFinish(m,pageRough);
+  if(abs(pageCode.z-1.1)<.02){lampGlow=1.-smoothstep(.045,.075,pageRough);bareMetal=(1.-smoothstep(.505,.505+.06,pageRough))*(1.-lampGlow);
+   let enamel=clamp(.95-(pageRough-.57)*1.905,.15,.95);let shine=smoothstep(.2,.75,1.-enamel);let bright=max(clamp(pageRough,.08,.6),.42*smoothstep(2.5,14.,z));
+   m=vec4f(mix(mix(enamel,bright,bareMetal),.12,lampGlow),bareMetal,.55*shine*(1.-bareMetal),mix(.4*shine,1.,bareMetal));}
+ }
+? 116 451
+  color=matte*bounce.rgb*occ+(matte*lightfield.diffuse*(.72+.28*occ)+.617*lightfield.specular)*(.63+.37*light.x);
+ }  color=matte*bounce.rgb*occ+(matte*lightfield.diffuse*(.72+.28*occ)+.617*lightfield.specular)*(.63+.37*light.x);
+  if(!actors && pageOwn && abs(pageCode.z-1.1)<.02){
+   let own=pigment*(1.-bareMetal)*(1.-lampGlow);
+   let hot=max(lightfield.specular.r,max(lightfield.specular.g,lightfield.specular.b));
+   color=own*bounce.rgb*occ+(own*lightfield.diffuse*(.72+.28*occ)+1.0*lightfield.specular/(1.+mix(.22,.9,bareMetal)*hot))*(.63+.37*light.x);
+  }
+ }
+? 26 67
+ if(newPaint && kind!=7u){ if(newPaint && kind!=7u && !(pageOwn && abs(pageCode.z-1.1)<.02)){
+? 46 169
+let lightfield=lamps(pos,n,v,base,m.x,m.z,m.y,let ironY=dot(base,vec3f(.238,.687,.075));let iron=base*mix(1.,clamp(mix(.56,ironY,.40)/max(ironY,.02),1.,6.),bareMetal);
+ let lightfield=lamps(pos,n,v,iron,m.x,m.z,m.y,
+? 51 500
+var mirrorGain=select(0.,weight,m.w>.12&&kind!=7u);var mirrorGain=select(0.,weight,m.w>.12&&kind!=7u);
+ if(bareMetal>0.){var f0=clamp(mix(.56,dot(pigment,vec3f(.238,.687,.075)),.40),.12,.92);
+  if(steelSheet){let wide=dot(samplePage(slot,uv,lod+4.).rgb,vec3f(.238,.687,.075));f0=clamp(f0*pow(clamp(dot(tex.rgb,vec3f(.238,.687,.075))/max(.02,wide),.2,2.2),.8),.06,.92);}
+  mirrorGain=mix(mirrorGain,(f0+(1.-f0)*pow(1.-nv,5.))*(1.-.35*m.x)*(.35+.65*ao)*1.0,bareMetal);}
+ if(lampGlow>0.){color=mix(color,tex.rgb*1.9,lampGlow);mirrorGain*=1.-.8*lampGlow;}
+? 24 66
+ }else{
+  color+=diode;
+ }else if(!(pageOwn && abs(pageCode.z-1.1)<.02)){
+  color+=diode;
+
+? 32 537
+fn ripple(p:vec2f,t:f32)->vec3f{fn roomGlow(p:vec3f,n:vec3f)->vec3f{
+ let uv=probe(p);
+ if(uv.x<0.){return mix(room[1031].xyz,room[1030].xyz,.5+.5*n.z)*.5;}
+ let a=textureSampleLevel(bricks,linear,uv,0.).xyz;let x=textureSampleLevel(bricks,linear,uv+vec3f(0.,0.,.2),0.).xyz;
+ let y=textureSampleLevel(bricks,linear,uv+vec3f(0.,0.,.4),0.).xyz;let z=textureSampleLevel(bricks,linear,uv+vec3f(0.,0.,.6),0.).xyz;
+ return select(2.252*a*a,3.104*calm(a*a),room[1026].w<0.)*max(vec3f(.09),1.+1.7*((2.*x-1.)*n.x+(2.*y-1.)*n.y+(2.*z-1.)*n.z));
+}
+fn ripple(p:vec2f,t:f32)->vec3f{
+? 86 89
+let seed=fract(52.982*fract(dot(vec2f(p),vec2f(.06711056,.00583715))+.082*cam.now.w));let seed=fract(52.982*fract(dot(vec2f(p),vec2f(.06711056,.00583715)))+30.9017*cam.now.w);
+? 240 572
+ let a=seed*6.283185;let grain=vec3f(cos(a),sin(a),0.)*fract(seed*41.);
+ let rough=select(.003+.144*finish.w*finish.w,.0004,tagged(g.w&4095u,4u));
+ let r=reflect(normalize(d),normalize(n+rough*grain));let origin=eye()+z*d+normal(g,d)*.024;
+ let crisp=tagged(g.w&4095u,4u);let rough=select(.003+.50*finish.w*finish.w,.0004,crisp);
+ let plane=normal(g,d);let origin=eye()+z*d+plane*.024;
+ let side=normalize(cross(n,select(vec3f(0.,0.,1.),vec3f(1.,0.,0.),abs(n.z)>.8)));let up=cross(n,side);
+ let rays=select(1u,4u,finish.w>.14&&!crisp);var total=vec3f(0.);
+ for(var q=0u;q<rays;q++){
+ let a=(f32(q)+seed)*6.283185/f32(rays);let grain=(side*cos(a)+up*sin(a))*fract(seed*41.+f32(q)*.618034);
+ var r=reflect(normalize(d),normalize(n+rough*grain));let rise=dot(r,plane);if(rise<.02){r=normalize(r+plane*(.03-rise));}
+
+? 28 43
+  rad=vec3f(.12,.071,.036);
+  rad=ambient(point,-r).rgb*.3+vec3f(.01);
+
+? 69 41
+   textureStore(reflected,p,vec4f(reflectedSet*.62*k,k));
+   return;
+   total+=reflectedSet*.62;
+   continue;
+
+? 46 71
+abs(dist(projected)-dot(clip,cam.f.xyz))<.09){abs(dist(projected)-dot(clip,cam.f.xyz))<.09+.012*dot(clip,cam.f.xyz)){
+? 67 110
+  if((b.w&4095u)==2047u){let q=unpack4x8unorm(b.x).rgb;c=q*q;}else
+  let shining=(b.w&4095u)==4095u;
+  if((b.w&4095u)==2047u||shining){let q=unpack4x8unorm(b.x).rgb;c=q*q;}else
+
+? 30 55
+  rad=mix(c*(hit.rgb+.19),rad,  rad=mix(c*select(hit.rgb+.19,vec3f(1.9),shining),rad,
+? 84 302
+ textureStore(reflected,p,vec4f(rad*k,k));
+}
+@compute @workgroup_size(8,8) fn aerial let reach=select(12.,h.t,h.kind!=0u);let wide=.85*smoothstep(.30,.70,finish.w+.08*smoothstep(1.,12.,reach));
+ rad=mix(rad,roomGlow(origin+r*min(reach*.65,9.),r)*1.0,select(wide,0.,crisp));
+ total+=rad;
+ }
+ textureStore(reflected,p,vec4f(total/f32(rays)*k,k));
+}
+@compute @workgroup_size(8,8) fn aerial
+? 32 760
+mix(.4*shine,1.,bareMetal));}
+ }mix(.4*shine,1.,bareMetal));}
+ }
+ if(!actors && room[1026].w<0. && !(pageOwn && abs(pageCode.z-1.1)<.02) && (kind==1u||kind==2u||kind==3u||kind==8u||kind==10u)){
+  steelSheet=true;let w=vec3f(.238,.687,.075);let y=dot(tex.rgb,w);let wide=dot(samplePage(slot,uv,lod+3.).rgb,w);
+  let hi=max(tex.r,max(tex.g,tex.b));let sat=(hi-min(tex.r,min(tex.g,tex.b)))/max(hi,.001);
+  bareMetal=smoothstep(.10,.24,mix(y,wide,.6))*(1.-smoothstep(.3,.55,sat));
+  var r=select(clamp(.36+.55*(wide-y)/max(wide,.04),.2,.62),m.x,pageRough>=0.);r=mix(max(m.x,.3),max(r,.34),bareMetal);r=mix(r,max(r,.42),bareMetal*smoothstep(2.5,14.,z));
+  m=vec4f(r,bareMetal,mix(.35,0.,bareMetal),mix(.22,1.,bareMetal));
+  if(pageRough<0. && .006>0.){n=pageBump(p,z,d,g,slot,uv,v,n,lod,.006);}
+ }
+? 40 1164
+fn pageFinish(m:vec4f,rough:f32)->vec4f{fn pageBump(p:vec2i,z:f32,d:vec3f,g:vec4u,slot:u32,uv:vec2f,v:vec3f,n:vec3f,lod:f32,amount:f32)->vec3f{
+ let far=1.-smoothstep(12.,26.,z);if(far<=0.){return n;}
+ let span=exp2(f32((g.w>>12u)&16383u)/256.-24.);let hop=i32(clamp(ceil(.00037/span),2.,8.));
+ let reach=1.7*span*f32(hop)+.00006;let pos=eye()+z*d;
+ let a=pageStep(p,vec2i(hop,0),reach,pos,slot,uv,n);let b=pageStep(p,vec2i(0,hop),reach,pos,slot,uv,n);
+ let det=a.uv.x*b.uv.y-b.uv.x*a.uv.y;
+ if(!(a.ok && b.ok && abs(det)>.02*length(a.uv)*length(b.uv))){return n;}
+ var T=(a.at*b.uv.y-b.at*a.uv.y)/det;var B=(b.at*a.uv.x-a.at*b.uv.x)/det;T-=n*dot(T,n);B-=n*dot(B,n);
+ let w=vec3f(.238,.687,.075);let e=max(span,1./1280.);
+ let h0=sqrt(dot(samplePage(slot,pageHold(slot,uv-vec2f(.5*e),lod),lod+.7).rgb,w));
+ let hx=sqrt(dot(samplePage(slot,pageHold(slot,uv+vec2f(.5*e,-.5*e),lod),lod+.7).rgb,w));
+ let hy=sqrt(dot(samplePage(slot,pageHold(slot,uv+vec2f(-.5*e,.5*e),lod),lod+.7).rgb,w));
+ var s=amount*far*((hx-h0)/e*T/max(dot(T,T),.0001)+(hy-h0)/e*B/max(dot(B,B),.0001));
+ s=s/max(1.,length(s)/.8);let o=normalize(n-s);return normalize(o+v*max(0.,.05-dot(o,v)));
+}
+fn pageFinish(m:vec4f,rough:f32)->vec4f{
+? 101 119
+  if(!actors && pageOwn && abs(pageCode.z-1.1)<.02){
+   let own=pigment*(1.-bareMetal)*(1.-lampGlow);  if(!actors && (steelSheet || (pageOwn && abs(pageCode.z-1.1)<.02))){
+   let own=pigment*(1.-bareMetal)*(1.-lampGlow);
+? 67 82
+ if(newPaint && kind!=7u && !(pageOwn && abs(pageCode.z-1.1)<.02)){ if(newPaint && kind!=7u && !steelSheet && !(pageOwn && abs(pageCode.z-1.1)<.02)){
+? 48 49
+(1.-smoothstep(7.,12.,z))*smoothstep(.05,.25,nv)(1.-smoothstep(12.,20.,z))*smoothstep(.05,.25,nv)
+? 40 40
+let steps=clamp(ceil(texels*.7),5.,14.);let steps=clamp(ceil(texels*.8),6.,30.);
+? 46 35
+if(!actors && !legacy && grDist<3.6 && z<14.){if(!actors && grDist<3.6 && z<14.){
+? 52 115
+return vec4f(sky*(.55+.45*ao)+3.104*a.xyz*a.xyz*max(return vec4f(mix(vec3f(dot(sky,vec3f(.2126,.7152,.0722))),sky,.20)*.30*(.4+.6*ao)+1.12*3.104*calm(a.xyz*a.xyz)*max(
+? 35 130
+fn ambient(p:vec3f,n:vec3f)->vec4f{fn calm(c:vec3f)->vec3f{return mix(dot(c,vec3f(.2126,.7152,.0722))*vec3f(1.02,1.,.98),c,.14);}
+fn ambient(p:vec3f,n:vec3f)->vec4f{
+? 69 121
++1.12*3.104*calm(a.xyz*a.xyz)*max(vec3f(.09),1.+1.68*first.xyz),ao);}+select(1.12*3.104*calm(a.xyz*a.xyz),.40*3.476*tone(a.xyz*a.xyz),room[1037].w>.5)*max(vec3f(.09),1.+1.68*first.xyz),ao);}
+? 49 93
+select(2.252*a*a,3.104*calm(a*a),room[1026].w<0.)select(2.252*a*a,select(3.104*calm(a*a),.40*3.476*tone(a*a),room[1037].w>.5),room[1026].w<0.)
+? 35 118
+fn ambient(p:vec3f,n:vec3f)->vec4f{fn tone(c:vec3f)->vec3f{return mix(vec3f(dot(c,vec3f(.2126,.7152,.0722))),c,.60);}
+fn ambient(p:vec3f,n:vec3f)->vec4f{
+? 30 65
+  let bits=bitcast<u32>(rf.w);  if(room[1026].w<0.){amount*=0.;}
+  let bits=bitcast<u32>(rf.w);
+? 37 78
+  power*=decay;
+ }
+ let rf=cam.mk[3];  power*=decay;
+ }
+ if(room[1026].w<0.){acc=calm(acc)*.10;}
+ let rf=cam.mk[3];
+? 44 79
+let light=sunEdge(p,z,d,g);var bareMetal=0.;var light=sunEdge(p,z,d,g);if(room[1028].w<.001){light.x=.80;}var bareMetal=0.;
+? 198 62
+  let group=cell(pos);if(group.y>0.){
+   let src=room[u32(room[u32(group.x)].x)];let delta=src.xyz-pos;
+   l=normalize(delta+.19*vec3f(cos(phi),sin(phi),0.));reach=max(.005,length(delta)-.075);
+  }
+  l=normalize(vec3f(.34*cos(phi),.34*sin(phi),1.));reach=1.7;
+
+? 56 80
+  if(dot(n,l)>-.1){
+   var rq:ray_query;
+   let receive=  if(dot(n,l)>-.1 && (!inside || n.z>.48)){
+   var rq:ray_query;
+   let receive=
+? 419 1276
+rays+=1;let wRay=c+b.xyz*mix(t,ts,clamp(lobe*.1,0.,.79));
+   var rq:ray_query;
+   rayQueryInitialize(&rq,world,RayDesc(5u,1u,.025,max(.03,length(wRay)-select(max(.11,b.w),.11,cam.space[5].y>1.5||(cam.space[5].y>.5&&face.w!=0.&&aim<.1))),pos+n*.024,normalize(wRay)));rayQueryProceed(&rq);
+   if(!openLamps && rayQueryGetCommittedIntersection(&rq).kind!=0u){open=0.;attenuation=mix(1.,.055,smoothstep(.025,.065,rating));}rays+=1;var wRay=c+b.xyz*mix(t,ts,clamp(lobe*.1,0.,.79));
+   var rq:ray_query;let wide=seed>=0. && legacy;let shots=select(1u,select(1u,2u,rating>.05),wide);var shut=0.;
+   let side=normalize(cross(l,select(vec3f(0.,0.,1.),vec3f(1.,0.,0.),abs(l.z)>.8)));let over=cross(l,side);let aimAt=mix(t,ts,clamp(lobe*.1,0.,.79));
+   for(var shot=0u;shot<shots;shot++){
+    if(wide){
+     var chance=bitcast<u32>(seed+1.)^(u32(cam.now.w*997.)*1664525u+u32(rays)*2654435769u+shot*40503u);
+     chance=chance*747796405u+2891336453u;chance=((chance>>((chance>>28u)+4u))^chance)*277803737u;chance=(chance>>22u)^chance;
+     let dice=vec2f((f32(chance&65535u)/65536.+f32(shot))/f32(shots),f32(chance>>16u)/65536.);let turn=6.283185*dice.y;
+     wRay=c+b.xyz*clamp(aimAt+.60*(2.*dice.x-1.),-1.,1.)+(side*cos(turn)+over*sin(turn))*(sqrt(fract(dice.x*5.13+dice.y*3.7))*.60*min(b.w,.8));
+    }
+    rayQueryInitialize(&rq,world,RayDesc(5u,1u,.025,max(.03,length(wRay)-select(max(.11,b.w),.11,cam.space[5].y>1.5||(cam.space[5].y>.5&&face.w!=0.&&aim<.1))),pos+n*.024,normalize(wRay)));rayQueryProceed(&rq);
+    if(!openLamps && rayQueryGetCommittedIntersection(&rq).kind!=0u){shut+=1./f32(shots);}
+   }
+   if(shut>0.){open=1.-shut;attenuation=mix(1.,mix(1.,.055,shut),smoothstep(.025,.065,rating));}
+? 79 197
+let bake=select(select(rawBake,vec3f(rawBake.r),rootPage),vec3f(1.),mobileIce);var bake=select(select(rawBake,vec3f(rawBake.r),rootPage),vec3f(1.),mobileIce);if(room[1026].w<0. && !actors){bake=mix(bake,vec3f(dot(bake,vec3f(.238,.687,.075)))*vec3f(1.02,1.,.98),room[1037].w);}
+? 436 1293
+rays+=1;let wRay=c+b.xyz*mix(t,ts,clamp(lobe*.1,0.,.79));
+   if(!writing){
+   var rq:ray_query;
+   rayQueryInitialize(&rq,world,RayDesc(5u,1u,.025,max(.03,length(wRay)-select(max(.11,b.w),.11,cam.space[5].y>1.5||(cam.space[5].y>.5&&face.w!=0.&&aim<.1))),pos+n*.024,normalize(wRay)));rayQueryProceed(&rq);
+   if(!openLamps && rayQueryGetCommittedIntersection(&rq).kind!=0u){open=0.;attenuation=mix(1.,.055,smoothstep(.025,.065,rating));}rays+=1;var wRay=c+b.xyz*mix(t,ts,clamp(lobe*.1,0.,.79));
+   if(!writing){
+   var rq:ray_query;let wide=seed>=0. && legacy;let shots=select(1u,select(1u,2u,rating>.05),wide);var shut=0.;
+   let side=normalize(cross(l,select(vec3f(0.,0.,1.),vec3f(1.,0.,0.),abs(l.z)>.8)));let over=cross(l,side);let aimAt=mix(t,ts,clamp(lobe*.1,0.,.79));
+   for(var shot=0u;shot<shots;shot++){
+    if(wide){
+     var chance=bitcast<u32>(seed+1.)^(u32(cam.now.w*997.)*1664525u+u32(rays)*2654435769u+shot*40503u);
+     chance=chance*747796405u+2891336453u;chance=((chance>>((chance>>28u)+4u))^chance)*277803737u;chance=(chance>>22u)^chance;
+     let dice=vec2f((f32(chance&65535u)/65536.+f32(shot))/f32(shots),f32(chance>>16u)/65536.);let turn=6.283185*dice.y;
+     wRay=c+b.xyz*clamp(aimAt+.60*(2.*dice.x-1.),-1.,1.)+(side*cos(turn)+over*sin(turn))*(sqrt(fract(dice.x*5.13+dice.y*3.7))*.60*min(b.w,.8));
+    }
+    rayQueryInitialize(&rq,world,RayDesc(5u,1u,.025,max(.03,length(wRay)-select(max(.11,b.w),.11,cam.space[5].y>1.5||(cam.space[5].y>.5&&face.w!=0.&&aim<.1))),pos+n*.024,normalize(wRay)));rayQueryProceed(&rq);
+    if(!openLamps && rayQueryGetCommittedIntersection(&rq).kind!=0u){shut+=1./f32(shots);}
+   }
+   if(shut>0.){open=1.-shut;attenuation=mix(1.,mix(1.,.055,shut),smoothstep(.025,.065,rating));}
+? 31 241
+fn lampList(pos:vec3f)->vec2u{
+var<private> diceAt:vec2f=vec2f(0.);
+fn diceRoll(p:vec2i)->f32{let t=f32(u32(cam.now.w*120.)%1024u);diceAt=vec2f(fract(grPhase(p)+t*.61803399),fract(grPhase(p.yx+vec2i(23,61))+t*.75487767));return grPhase(p);}
+fn lampList(pos:vec3f)->vec2u{
+
+? 63 76
+let shots=select(1u,select(1u,2u,rating>.05),wide);var shut=0.;var shots=select(1u,select(1u,2u,rating>.05),wide);var fired=0.;var shut=0.;
+? 351 348
+     var chance=bitcast<u32>(seed+1.)^(u32(cam.now.w*997.)*1664525u+u32(rays)*2654435769u+shot*40503u);
+     chance=chance*747796405u+2891336453u;chance=((chance>>((chance>>28u)+4u))^chance)*277803737u;chance=(chance>>22u)^chance;
+     let dice=vec2f((f32(chance&65535u)/65536.+f32(shot))/f32(shots),f32(chance>>16u)/65536.);let turn=6.283185*dice.y;
+     let later=shot>1u;let many=select(f32(min(shots,2u)),4.,later);let place=f32(select(shot,shot-2u,later));
+     let roll=fract(diceAt+f32(rays)*vec2f(.7548777,.5698403)+select(vec2f(0.),vec2f(.31,.47),later));let turn=6.283185*(roll.x+place*select(.5,.618034,later));
+     let dice=vec2f((place+fract(roll.x+roll.y))/many,(place+roll.y)/many);
+
+? 54 31
+(sqrt(fract(dice.x*5.13+dice.y*3.7))*.60*min(b.w,.8));(sqrt(dice.y)*.60*min(b.w,.8));
+? 37 108
+kind!=0u){shut+=1./f32(shots);}
+   }
+kind!=0u){shut+=1.;}
+    fired+=1.;if(wide && shot==1u && shut==1.){shots=6u;}
+   }
+   shut/=max(fired,1.);
+
+? 173 12376
+fn diceRoll(p:vec2i)->f32{let t=f32(u32(cam.now.w*120.)%1024u);diceAt=vec2f(fract(grPhase(p)+t*.61803399),fract(grPhase(p.yx+vec2i(23,61))+t*.75487767));return grPhase(p);}
+const scatterTile=array<u32,1024>(440168675u,1103095693u,244375329u,4110606949u,2470763059u,1248440410u,4047165422u,2589332371u,4218212651u,2195074440u,3673992125u,3598542345u,1770435089u,2807702940u,2405446158u,1554065531u,1605730848u,1722119379u,917590764u,2519302655u,2164762219u,2199376422u,2116444863u,3237535813u,2872578145u,2515616924u,2237450506u,1055900958u,439220570u,3699378616u,3793418317u,1200815955u,4070781166u,3090551380u,1993157258u,3210428583u,4033013534u,787902913u,3449685159u,2197892969u,3699239600u,543474950u,2721139681u,59527397u,1353309335u,1849544677u,1134408393u,2949121980u,3372537446u,32932136u,166813342u,3505067928u,968129352u,2369915544u,469726694u,3612249274u,659002653u,950367319u,2484235133u,3215928177u,2419682851u,513342582u,2154365833u,292739381u,1165465403u,1255981458u,1220418684u,2356196822u,3794473376u,1558096466u,1496796599u,1017178794u,3050068848u,3002538471u,4122667729u,2070007868u,348514887u,810069854u,4062696939u,2287345321u,3001635262u,1856527385u,1731454667u,120542342u,2294766073u,561695770u,3717711373u,4079187473u,2231241156u,5082932u,2841061513u,4279688711u,3665955748u,1673528617u,1572294818u,4204782989u,1843078165u,237829689u,4171927103u,1036377889u,1148115373u,2687789053u,2217242585u,3009728580u,1762892338u,1591591841u,3290251932u,882593153u,1286825932u,3783651230u,3325760631u,3475785738u,161701507u,3768241802u,2684901562u,1710101112u,3063293055u,2985332996u,4183944254u,2287274686u,3629218529u,1863199555u,1702427850u,1505356176u,854794380u,239103441u,1855454922u,2892266711u,3971495670u,543510651u,3525963138u,2663092548u,837424715u,2152513884u,2919402519u,413459760u,564902975u,3837427184u,3641749045u,24322607u,1417208129u,1505303440u,430910860u,37862132u,675909830u,3018986179u,1657041228u,5780399u,2007288311u,3576172516u,1335675479u,3379401851u,3445818104u,514217875u,4053160070u,4174489414u,2887030975u,2754017991u,1434471131u,1894161445u,3781630933u,3583131808u,4254546179u,2322982170u,2253601237u,4137511889u,3592403827u,1227157817u,1927949967u,1749023253u,1540098541u,2170951606u,131555113u,3916773221u,3805309185u,1343195704u,108589209u,1982880688u,2232476070u,633395023u,537637483u,330056378u,1793279023u,3680352526u,944677495u,3616277942u,997375021u,1289985927u,2716744881u,2578745160u,2819800386u,800244829u,3460126890u,499680252u,1824086004u,1125031725u,4234384872u,2129278351u,2835046552u,2887503234u,2195964428u,2890779035u,3709967739u,221508357u,2065861323u,1612174566u,4036244472u,2147164022u,764264202u,1205824023u,1087120778u,2153704877u,1287925158u,3629777631u,713689781u,4265908563u,425339015u,3881969114u,1694384915u,2524402885u,3243375981u,3293908272u,126184995u,1164432972u,2614830059u,3221990227u,4152204641u,466521608u,1964169717u,516253858u,3225276237u,1702094083u,1823723323u,3191175150u,2894189657u,3653052049u,1728227605u,2146543507u,1036890075u,3407124454u,4117782920u,4019470778u,1377358901u,1303590769u,3057473913u,2448763268u,2674715766u,3954521045u,1140131220u,4104391059u,1261439886u,3006851096u,3510561371u,1228567223u,3075677087u,896771623u,71869365u,1915282300u,3253010868u,3173638041u,483040003u,950552296u,4129598479u,554794072u,813584808u,524994479u,4022974315u,1199466914u,3766786591u,3901433625u,2399102467u,1375191132u,3541296925u,1478264376u,2238202788u,2298175261u,2385703016u,3226994643u,394486236u,1607044930u,325567452u,3800389334u,1567922235u,4186758659u,1278309065u,2932341344u,232619054u,3523248690u,1606430328u,3606365863u,2938896270u,2802831945u,1605296707u,2608594800u,3100395308u,754623970u,2380570182u,3449891323u,3576166929u,756073024u,3237086886u,1817577886u,3298575316u,2588009069u,1325108144u,1264978838u,3955980046u,3312728990u,1309376031u,3826562087u,2534207627u,2281911912u,507120751u,1660973755u,2220075901u,1699714741u,2962184421u,2518079863u,1291002042u,1693459626u,577649628u,3073210600u,1461270723u,821137414u,3449018453u,1782563744u,678735955u,3564749391u,2074997689u,3035578716u,890627911u,2943884532u,306455505u,1317071930u,1595050294u,1410307024u,3473317657u,2698854572u,2145031517u,3043155900u,907540642u,3558835698u,3656988417u,1470819612u,3897398563u,3644038354u,2710356260u,954910829u,1792901531u,4154927564u,2041635018u,3401286712u,3176985470u,2280526979u,2842294051u,2266310221u,2025614662u,2850644554u,2709505938u,272666206u,103703775u,2457999044u,3758446698u,1242049116u,3086880191u,1696369498u,3928780801u,726269194u,2420564149u,40850737u,789332654u,3939201011u,3831180032u,1899010312u,3141932634u,4264610824u,2326183811u,201151596u,1037039017u,2398649784u,2704372064u,1036052043u,2713539228u,1923602010u,1780748438u,1254489560u,3331187924u,2927247264u,2777403289u,4257878998u,1730928310u,1823767271u,972036422u,3376733875u,525039660u,447077271u,2468407507u,3668931334u,1108932990u,895819661u,2699937874u,731389107u,2169944693u,1393481501u,1092287546u,575634872u,2599716415u,2443518031u,1993300953u,1645978148u,2280169148u,1095919372u,3361047468u,1580341237u,1791922210u,4144228033u,91831685u,2793421662u,4248245857u,3784422500u,645055072u,2710398957u,259370501u,32914641u,1259183658u,4001338599u,2960069687u,3287102157u,3635558912u,4039411522u,3691490122u,3501226554u,1287759635u,4111258596u,3456406504u,837756232u,2916844299u,4055904856u,3258342864u,1440571785u,1710915269u,1372587191u,1079433357u,2457412857u,2049571692u,2567611748u,2251285622u,1529453902u,653946075u,1337355913u,3735798080u,3164833394u,55221610u,1192353429u,2686837868u,1941444078u,3431806638u,2876259884u,3305305126u,381263456u,480009178u,970019044u,3076068283u,2431192818u,2962561842u,566991667u,2585422205u,3443528025u,3459773213u,2199943161u,1270090900u,1150758780u,2803229727u,299888728u,2826737850u,3863316763u,3196832267u,636252175u,1855389539u,1165280289u,174322103u,3742652905u,703629872u,2078537657u,411544399u,2839197281u,3388298966u,3456688744u,3194900721u,1601838727u,3765055046u,1400099638u,4081727397u,2156964400u,2765571273u,3450495291u,3342761557u,2768205894u,1356121438u,1577225782u,3329222955u,3270202017u,423523372u,2225756303u,3674644832u,4291009093u,1340919691u,666041359u,3045026543u,22495701u,176823729u,8779999u,3617841450u,2416163719u,1963475888u,2982635688u,1074435033u,1661505320u,2919341563u,3221103316u,4168886844u,950930737u,3189875463u,3263389075u,1594201882u,4141981217u,3125966900u,2585283374u,521170878u,961620840u,4202830061u,1201414620u,4283809300u,2101862611u,3921381661u,225653830u,3451164126u,3889654619u,1065441140u,3610314413u,4241219907u,1706824055u,1777454744u,3939726994u,2499366281u,1942155947u,3163907281u,4135468045u,2191881522u,3366983016u,1801313335u,1302763904u,1310780519u,1227264425u,3421771704u,1889593446u,900238166u,701663312u,635704650u,1614784711u,1020146354u,2634996826u,1244587042u,2329144156u,3105874276u,3899693621u,3408482215u,349763098u,1929415367u,3364099569u,618501474u,4111747961u,1747390651u,1899883441u,77431979u,554630488u,3095202032u,2303033368u,3450123862u,1378396785u,1290586629u,1512502285u,233805062u,2066503093u,3090367916u,4204739806u,967115313u,2494615693u,3286662204u,3724907800u,3024248770u,2682027828u,1860395921u,868739237u,494665980u,3015774352u,1604140689u,2361511816u,2222052163u,3918644033u,2161441886u,2941586275u,3176231125u,1647189227u,2639122945u,595483891u,3656192507u,1382989966u,1260372543u,2908685868u,4097796567u,4217845989u,2989062683u,444152798u,2687741692u,975070944u,2703595017u,528018118u,234325828u,3336662362u,762480638u,1337380163u,1702375330u,3458931274u,3539763622u,2457334683u,2612874771u,1222345301u,1844565667u,1722045440u,4066316220u,3497505030u,408383678u,2562403657u,2972370147u,2722464156u,3676220500u,963415307u,180065235u,48428970u,2352288605u,540916563u,634554095u,1932315144u,415454985u,3610179223u,667385675u,2767817553u,4138984269u,141284240u,1048188764u,304398832u,3194416695u,3910400419u,3595836294u,3044490139u,2977160084u,3369953303u,2972938915u,3818170465u,1244891576u,585335725u,2570971793u,776215000u,53904656u,4265519740u,1725474958u,1994230790u,1251084215u,1655518074u,1827946948u,3964569634u,130434605u,1227523302u,4292940124u,1123161719u,3889129503u,3053993589u,1957369196u,1776663133u,1724504217u,3377669100u,3444435508u,2583254576u,3353762771u,81614886u,3001166454u,3205390795u,2706830442u,78575160u,2369894806u,1547091791u,261881258u,2630443197u,4281455703u,2944270794u,1163533556u,3054493087u,2708545922u,1215083285u,356353067u,1320913138u,125937303u,480247605u,3508764899u,3430571669u,3558894317u,3632569602u,1428978699u,1166670109u,1283854065u,1379504418u,3247404325u,1635026734u,4122673306u,483080850u,2950326441u,4229864815u,1230837464u,2916317842u,1907953547u,1373248066u,3917457205u,3966749486u,3700410183u,668021925u,3804210550u,3522142830u,4211648189u,4157478319u,1564468041u,200050397u,26672581u,1749142580u,3203516462u,1095902694u,4255539252u,646758409u,1438780408u,656126053u,4013581241u,2936241773u,174341093u,1662468788u,1832969009u,2805589839u,293520680u,1403220772u,1497768829u,3037495277u,289108879u,3338694563u,1311370197u,3030410973u,2727495282u,1401748028u,380503450u,2438642505u,714756121u,2312862711u,3582005656u,156997153u,3585183085u,3761356620u,3247290466u,3880507045u,3666171305u,2549660003u,3364975897u,317206915u,417584475u,3470527609u,3397580404u,1775757470u,2346633466u,3339013826u,1626060119u,3669654213u,4231287533u,4110718055u,769986621u,660738676u,2971600079u,1518415429u,990229320u,1048124841u,3072952008u,799492590u,1445126464u,557780269u,1561362359u,678144309u,2872396025u,2235903234u,2785843996u,2276381211u,476827549u,4068973050u,2465963830u,2682262505u,3798201536u,2562585174u,1832322299u,1635763289u,2489892114u,2844490238u,3581036338u,3751800347u,2275089781u,4087534334u,3799305314u,577780310u,1417786185u,1538705209u,1349172859u,607962485u,2601942488u,1259236304u,3516902754u,3003160354u,2890303730u,3999318229u,2532639132u,260325553u,342282428u,990736718u,3158452152u,1539567234u,2850819290u,152520671u,3509207515u,1806535177u,1133064018u,780972584u,1139375583u,970849674u,874237855u,3490925830u,599712084u,794873425u,3002023824u,2908263650u,42985341u,4262735002u,1687433849u,2876214053u,4011431402u,285105315u,4206535913u,3303765256u,3154793247u,659646230u,1844140403u,678748057u,2402968709u,4127516538u,662414931u,3676356407u,1794789650u,2409909207u,13320889u,836040637u,3026421076u,2529964360u,1590194435u,1017270492u,4101083863u,2462624562u,2176782309u,3115203827u,1808573210u,1906554646u,1577834946u,1710787274u,489997984u,132538546u,2750553451u,547257166u,3758276555u,1065492090u,908085941u,1736644755u,1557047314u,2080954756u,2754392393u,4170078752u,4278839621u,585058098u,3951368505u,745866313u,2024441413u,3498065354u,1585766484u,1130828854u,2604168188u,1675018741u,3548181985u,4273860525u,608745264u,498745497u,3393283575u,3328771288u,2890955056u,1669305540u,1790573724u,3068566954u,1508575188u,874705933u,3257571760u,2461461976u,1462151184u,715723115u,1704924806u,1493255723u,3893157756u,2723737974u,2500627422u,400903289u,2300893848u,3557618523u,709004881u,1413094352u,3643305363u,1889647758u,1947748601u,3850700205u,2396053068u,2471554114u,3892795070u,2613931915u,2775289407u,1848298008u,4216639796u,2158441395u,3832525910u,2821406228u,2044854472u,243331673u,2621439936u,2282972237u,2414414277u,734418750u,431651935u,923432881u,984797039u,3034848966u,1371797285u,93434680u,1813429632u,230813476u,2650946515u,3971508941u,313668721u,3697853336u,2977767077u,1088155696u,2724647512u,2590908926u,838405178u,4255172826u,1575896092u,307199652u,2298766034u,1274765277u,3762203879u,2437176990u,3169674490u,395857534u,3673588573u,848044876u,417685576u,2893676994u,796899363u,4038383948u,2288624587u,3730973273u,645502767u,932444940u,3996101494u,2765231227u,3297730853u,510821891u,440903212u,3817405747u,1721902663u,66628924u,1468648630u,3868224978u,367040056u,470317482u,15552898u,2894022810u,3285734026u,1524281449u,3158744307u,1916639523u,796454672u,3085424207u,3733681867u,131343199u,177260213u,2665773007u,2551246190u,424605494u,1426453345u,1147440590u,1051535072u,116570342u,2650279869u,2198220105u,3580827334u,2294722127u,449623635u,255304189u,2936755351u,1051226307u,508620408u,1377131963u,1165371196u,2687154600u,3259200969u,3203806699u,3536024725u,3459738643u);
+fn scatter(p:vec2i)->f32{let q=vec2u(p)&vec2u(63u);let i=q.x+64u*q.y;return (f32((scatterTile[i>>2u]>>(8u*(i&3u)))&255u)+.5)/256.;}
+fn diceRoll(p:vec2i)->f32{let t=f32(u32(cam.now.w*120.)%1024u);diceAt=vec2f(fract(scatter(p)+t*.61803399),fract(scatter(p.yx+vec2i(23,41))+t*.75487767));return grPhase(p);}
+
+? 158 245
+  result.specular+=light*(fresnel*(lobe/(1.+.085*lobe))+lacquer/(1.+3.*lacquer));rest.specular+=blind*(fresnel*(lobe/(1.+.085*lobe))+lacquer/(1.+3.*lacquer));  let mostShine=select(1e6,1.3*clamp(4.*b.w+.06,.14,1.)/max(power,.0001),legacy);let lampShine=fresnel*min(lobe/(1.+.085*lobe),mostShine)+min(lacquer/(1.+3.*lacquer),.08*mostShine);result.specular+=light*lampShine;rest.specular+=blind*lampShine;
+? 71 182
+  let glossCoeff=fresnel*(lobe/(1.+.085*lobe))+lacquer/(1.+3.*lacquer);  let mostShine=select(1e6,1.3*clamp(4.*b.w+.06,.14,1.)/max(power,.0001),legacy);let glossCoeff=fresnel*min(lobe/(1.+.085*lobe),mostShine)+min(lacquer/(1.+3.*lacquer),.08*mostShine);
+? 40 119
+let row=u32(pages[slot].gain.a);let tag=let laidCode=laidSheet(slot,actors);let laidOn=laidCode.x>0.;let row=select(u32(pages[slot].gain.a),0u,laidOn);let tag=
+? 33 112
+let row=packedRow&65535u;let tag=let laidCode=laidSheet(slot,actors);let laidOn=laidCode.x>0.;let row=select(packedRow&65535u,0u,laidOn);let tag=
+? 42 74
+let pageCode=pageTicket(slot);let pageOwn=let pageCode=select(pageTicket(slot),vec3f(1.,0.,1.1),laidOn);let pageOwn=
+? 60 192
+ if(pageOwn){let r=pageRelief(p,z,d,g,slot,uv,v,n,pageCode); var laidPaint=vec3f(0.);if(laidOn){let r=laidLook(laidCode,p,d,z,n,v);laidPaint=r.rgb;n=r.n;cavity=r.cavity;pageRough=r.rough;}else if(pageOwn){let r=pageRelief(p,z,d,g,slot,uv,v,n,pageCode);
+? 84 125
+if(!actors || !tagged(slot,4096u) || (g.w&0x02000000u)==0u){tex=surface(slot,st,g);}if(laidOn){tex=vec4f(laidPaint,2.);}else if(!actors || !tagged(slot,4096u) || (g.w&0x02000000u)==0u){tex=surface(slot,st,g);}
+? 31 6377
+fn pageTicket(slot:u32)->vec3f{struct Laid{rgb:vec3f,n:vec3f,rough:f32,cavity:f32}
+struct LaidTap{c:vec3f,r:vec4f}
+fn laidSheet(slot:u32,actors:bool)->vec4f{if(actors||slot>1023u){return vec4f(0.);}return room[slot];}
+fn laidDice(p:vec2f)->vec2f{let q=bitcast<vec2u>(vec2i(floor(p+.5)));var h=q.x*1664525u+q.y*2654435769u+40503u;h=h*747796405u+2891336453u;h=((h>>((h>>28u)+4u))^h)*277803737u;h=(h>>22u)^h;return vec2f(f32(h&65535u),f32(h>>16u))/65536.;}
+fn laidRead(sheet:u32,uv:vec2f,wide:vec2f,taps:u32,lod:f32)->LaidTap{
+ let pg=pages[1082u+sheet];let own=i32(u32(fract(pg.info.z)*524288.)>>11u);
+ if(own<1 || own>i32(textureNumLayers(pagePaint)) || textureDimensions(pagePaint).x<=4u){return LaidTap(vec3f(.025,.05,.08),vec4f(.502,.502,1.,.75));}
+ var c=vec3f(0.);let a=lod-.85+10.322-f32(8u-textureNumLevels(pagePaint));let b=max(0.,lod-.35+10.-f32(9u-textureNumLevels(pagePair)));
+ for(var i=0u;i<taps;i++){c+=textureSampleLevel(pagePaint,linear,fract(uv+wide*((f32(i)+.5)/f32(taps)-.5)),own-1,a).rgb;}
+ let at=fract(uv);
+ return LaidTap(c/f32(taps)*pg.gain.rgb,vec4f(textureSampleLevel(pagePair,linear,at,2*own-2,b).rg,textureSampleLevel(pagePair,linear,at,2*own-1,b).rg));
+}
+fn laidSize(sheet:u32)->f32{switch sheet{case 0u:{return 2.;}case 1u:{return 1.;}case 2u:{return 1.;}case 3u:{return 0.8;}case 4u:{return 0.5;}case 5u:{return 0.6;}case 6u:{return 0.8;}case 7u:{return 1.6;}case 8u:{return 0.6;}case 9u:{return 2.;}case 10u:{return 1.;}case 11u:{return 2.;}case 12u:{return 2.;}case 13u:{return 2.;}case 14u:{return 1.6;}case 15u:{return 2.;}case 16u:{return 2.;}case 17u:{return 2.;}case 18u:{return 2.;}case 19u:{return 1.;}case 20u:{return 1.2;}case 21u:{return 2.;}case 22u:{return 0.9;}case 23u:{return 2.;}case 24u:{return 2.;}case 25u:{return 0.8;}case 26u:{return 2.;}case 27u:{return 1.;}case 28u:{return 1.;}case 29u:{return 1.;}case 30u:{return 1.6;}case 31u:{return 1.2;}case 32u:{return 0.8;}case 33u:{return 0.9;}case 34u:{return 1.2;}case 35u:{return 1.;}case 36u:{return 1.2;}case 37u:{return 2.4;}case 38u:{return 1.;}case 39u:{return 2.;}case 40u:{return 1.6;}case 41u:{return 1.;}case 42u:{return 1.;}case 43u:{return 4.4;}case 44u:{return 4.4;}case 45u:{return 1.2;}case 46u:{return 1.;}case 47u:{return 1.;}case 48u:{return 2.;}case 49u:{return 2.;}case 50u:{return 2.;}case 51u:{return 1.;}case 52u:{return 2.;}case 53u:{return 1.;}case 54u:{return 1.;}default:{return 1.;}}}
+fn laidCell(k:u32)->vec4f{switch k{case 1u:{return vec4f(2.6535,1.5,0.5,0.07);}case 2u:{return vec4f(5.307,2.6535,0.5,0.11);}case 3u:{return vec4f(1.32675,0.9,0.5,0.05);}case 4u:{return vec4f(2.6535,2.6535,0.,0.09);}default:{return vec4f(2.6535,1.5,.5,.07);}}}
+fn laidSide(code:vec4f,c:vec3f,n:vec3f,pos:vec3f,dx:vec3f,dy:vec3f)->Laid{
+ let number=u32(code.x);let sheet=number%100u-1u;let plates=number/100u;let size=laidSize(sheet);
+ let T=normalize(select(cross(vec3f(0.,0.,1.),c),vec3f(1.,0.,0.),abs(c.z)>.97));let B=cross(c,T);
+ let at=pos-vec3f(156.94,185.546,112.);var q=vec2f(dot(at,T),-dot(at,B));
+ let du=vec2f(dot(dx,T),-dot(dx,B));let dv=vec2f(dot(dy,T),-dot(dy,B));let A=dot(du,du);let C=dot(dv,dv);let far=select(dv,du,A>C);let major=max(sqrt(max(A,C)),.000001);
+ let taps=clamp(u32(major*major/max(abs(du.x*dv.y-du.y*dv.x),.0000001)+.5),1u,4u);let lod=log2(major/f32(taps)/size);
+ var cell=vec4f(1.);var f=vec2f(0.);var e=vec2f(9.);var dice=vec2f(.5);
+ if(plates>0u){
+  cell=laidCell(plates);let w=vec2f(q.x,-q.y)/cell.xy;let line=floor(w.y);let a=vec2f(w.x+cell.z*(line-2.*floor(line*.5)),w.y);let id=floor(a);f=(a-id)*cell.xy;e=min(f,cell.xy-f);dice=laidDice(id+vec2f(c.x*37.+c.z*91.,c.y*53.));q+=(dice-.5)*31.7;
+ }
+ var look=laidRead(sheet,q/size,far/size,taps,lod);var k=(look.r.xy*255.-128.)/127.*1.1;var rough=look.r.w;var cavity=.84+.16*look.r.z;look.c*=code.yzw;
+ if(plates>0u){
+  let side=select(vec2f(-1.),vec2f(1.),f>cell.xy*.5);let upright=e.x<e.y;let gap=min(e.x,e.y);let s=max(select(abs(du.y)+abs(dv.y),abs(du.x)+abs(dv.x),upright),.0004);
+  look.c*=.90+.20*dice.x;k+=(dice-.5)*.014;
+  let groove=saturate((.004+.5*s-gap)/s)*min(1.,.008/s);let bevel=max(0.,saturate((.016+.5*s-gap)/s)*min(1.,.016/s)-groove);
+  if(bevel>.01){
+   let band=laidRead(11u,vec2f(select(q.x,q.y,upright)*.5,(f32(u32(dice.y*4.))+clamp((gap-.004)/.012,.03,.97))*.125),vec2f(0.),1u,log2(max(major,.0008)*.5));let chip=(1.-smoothstep(.5,.57,band.r.w))*bevel;
+   look.c=mix(look.c,band.c,chip);rough=mix(rough,band.r.w,chip);k+=select(vec2f(0.,side.y),vec2f(side.x,0.),upright)*.5*bevel;
+  }
+  look.c*=1.-.86*groove;cavity*=1.-.7*groove;rough=mix(rough,.64,groove);
+  let m=e-vec2f(cell.w);let r=length(m);let t=max(major,.0004);let head=saturate((.016+.5*t-r)/t)*min(1.,.0008/(t*t)+.2);let ring=max(0.,saturate((.022+.5*t-r)/t)*min(1.,.0015/(t*t)+.2)-head);
+  look.c*=1.-.6*ring;look.c=mix(look.c,vec3f(.30,.32,.33)*(1.-.75*smoothstep(.0075,.0055,r)),head);rough=mix(rough,.34,head);k=mix(k,-side*m/max(r,.0001)*.55*smoothstep(.009,.016,r),head);
+ }
+ k=k/max(1.,length(k)/.9);let Tn=normalize(T-n*dot(T,n));let Bn=normalize(B-n*dot(B,n));
+ return Laid(look.c,normalize(Tn*k.x+Bn*k.y+n*sqrt(max(.06,1.-dot(k,k)))),rough,cavity);
+}
+fn laidLook(code:vec4f,p:vec2i,d:vec3f,z:f32,n:vec3f,v:vec3f)->Laid{
+ let rx=dir(p+vec2i(1,0));let ry=dir(p+vec2i(0,1));let near=min(dot(d,n),-.03);let dx=z*(rx*(near/min(dot(rx,n),-.03))-d);let dy=z*(ry*(near/min(dot(ry,n),-.03))-d);let pos=eye()+z*d;
+ let a=abs(n);let s=select(vec3f(-1.),vec3f(1.),n>=vec3f(0.));let hi=max(a.x,max(a.y,a.z));let lo=min(a.x,min(a.y,a.z));let mid=a.x+a.y+a.z-hi-lo;
+ let F=normalize(s*select(vec3f(0.),vec3f(1.),a>=vec3f(hi)));let E=normalize(s*select(vec3f(0.),vec3f(1.),a>vec3f(lo))+F*.00001);let K=s*.57735;
+ let fit=vec3f(hi,(hi+mid)*.70711,(hi+mid+lo)*.57735);
+ var one=F;var two=E;var gap=fit.x-fit.y;
+ if(fit.y>=fit.x && fit.y>=fit.z){one=E;two=select(K,F,fit.x>fit.z);gap=fit.y-max(fit.x,fit.z);}
+ else if(fit.z>=fit.x && fit.z>=fit.y){one=K;two=select(E,F,fit.x>fit.y);gap=fit.z-max(fit.x,fit.y);}
+ else{two=select(K,E,fit.y>fit.z);gap=fit.x-max(fit.y,fit.z);}
+ var o=laidSide(code,one,n,pos,dx,dy);let share=.5*(1.-smoothstep(0.,.012,gap));
+ if(share>.02){let q=laidSide(code,two,n,pos,dx,dy);o.rgb=mix(o.rgb,q.rgb,share);o.n=normalize(mix(o.n,q.n,share));o.rough=mix(o.rough,q.rough,share);o.cavity=mix(o.cavity,q.cavity,share);}
+ o.n=normalize(o.n+v*max(0.,.05-dot(o.n,v)));return o;
+}
+fn pageTicket(slot:u32)->vec3f{
+? 76 96
+  if((b.w&4095u)==2047u||shining){let q=unpack4x8unorm(b.x).rgb;c=q*q;}else
+  if((b.w&4095u)==2047u||(b.w&4095u)==4094u||shining){let q=unpack4x8unorm(b.x).rgb;c=q*q;}else
+
+? 95 558
+ let nv=saturate(dot(n,v));let weight=m.w*(.045+.25*pow(1.-nv,4.))+m.z*(.04+.36*pow(1.-nv,5.)); if(room[1026].w<0. && kind!=7u && !glassy && lampGlow<=0. && max(emitter.r,max(emitter.g,emitter.b))*balance.w<=.02){
+  var areaPaint=pigment;if(!actors && !laidOn){areaPaint=pigment*dot(samplePage(slot,uv,lod+4.).rgb,vec3f(.3333))/max(.02,dot(tex.rgb,vec3f(.3333)));}
+  let nearLight=lightfield.diffuse*areaPaint;let nearPeak=max(nearLight.r,max(nearLight.g,nearLight.b));
+  if(nearPeak>.20){let over=nearPeak-.20;color*=(.20+.22*over/(.22+over))/nearPeak;}
+ }
+ let nv=saturate(dot(n,v));let weight=m.w*(.045+.25*pow(1.-nv,4.))+m.z*(.04+.36*pow(1.-nv,5.));
+? 38 42
+vec3f(.397,.367,.343)*(.42+.58*facing).60*vec3f(.397,.367,.343)*(.42+.58*facing)
+? 49 246
+   let own=pigment*(1.-bareMetal)*(1.-lampGlow);
+   let walked=slot==38u||slot==14u||slot==51u||slot==52u||slot==36u||slot==35u||slot==12u||slot==13u||slot==23u||slot==22u||slot==15u;
+   let own=pigment*(1.-bareMetal)*(1.-lampGlow);let worn=pigment*bareMetal*(1.-lampGlow)*select(1.,.0,walked);
+
+? 66 88
+   color=own*bounce.rgb*occ+(own*lightfield.diffuse*(.72+.28*occ)+   color=(own+1.6*worn)*bounce.rgb*occ+((own+.55*worn)*lightfield.diffuse*(.72+.28*occ)+
+? 56 299
+ textureStore(reflected,p,vec4f(total/f32(rays)*k,k));
+} let ruddy=(g.w&4095u)==1087u||((g.w&0x02000000u)!=0u&&((g.w>>12u)&8191u)==2524u);let golden=(g.w&4095u)==1114u||((g.w&0x02000000u)!=0u&&((g.w>>12u)&8191u)==2714u);
+ textureStore(reflected,p,vec4f(total/f32(rays)*k*select(select(vec3f(1.),vec3f(.80,.56,.28),golden),vec3f(1.30,.72,.40),ruddy),k));
+}
+? 73 203
+ var base=tex.rgb*select(.43+.57*bake,pow(bake,vec3f(2.2)),inked)*cavity; var base=tex.rgb*select(.43+.57*bake,pow(bake,vec3f(2.2)),inked)*cavity;
+ if(!actors && slot>=1116u && slot<1121u){base*=clamp(rawBake/max(dot(rawBake,vec3f(.238,.687,.075)),.02),vec3f(0.),vec3f(2.2));}
+? 52 17
+    let nose=select(.0,sc_nose(i.uv,m.base),k==4u);
+    let nose=0.;
+
+? 53 57
+    let front=m.base*(.149+.222*nv+scatter*(1.-nv));
+    let front=m.base*.70*(.149+.222*nv+scatter*(1.-nv));
+
+? 69 128
+    let peak=st_y(lit);
+    let trim=1./(1.+max(.0,peak-.301)*.924);
+    let peak=max(.0001,max(lit.r,max(lit.g,lit.b)));
+    let trim=select(1.,(.20+.20*(peak-.20)/(.20+peak-.20))/peak,peak>.20);
+
+? 82 180
+ let sheen=(.54*ink+vec3f(.083,.103,.124))*fuzz*edge*(fill+illumination)*contact;
+ let furry=step(.99,fuzz)*step(0.,actor);let sheen=(.54*ink+vec3f(.083,.103,.124)*(1.-.75*furry))*fuzz*edge*mix(fill+illumination,min(fill+illumination,vec3f(.60)),furry)*contact;
+
+? 46 87
+tint*rad*.938*(1.-top*(1.-distanceShade)*.38);tint*rad*.70*mix(.45,1.,smoothstep(.0,.60,st_y(outp)))*(1.-top*(1.-distanceShade)*.38);
+? 80 123
+    return tissueL*(.784+.216*ao)*local+edge+liquid+min(vec3f(.267),outp)*.038;
+    return tissueL*(.784+.216*ao)*local*mix(.45,.92,smoothstep(.0,.60,st_y(outp)))+edge+liquid+min(vec3f(.267),outp)*.038;
+
+? 27 137
+}let bounce=ambient(pos,n);}
+ if(typed && !charted && (style==50u||style==51u)){n=castBump(p,z,d,g,slot,uv,v,n,lod,pages[slot].info.w);}
+ let bounce=ambient(pos,n);
+? 73 1292
+fn bodyPage(raw:vec3f,tint:vec3f,uv:vec2f,lod:f32,packed:f32)->ActorCoat{fn castBump(p:vec2i,z:f32,d:vec3f,g:vec4u,slot:u32,uv:vec2f,v:vec3f,n:vec3f,lod:f32,packed:f32)->vec3f{
+ let span=exp2(lod);let far=1.-smoothstep(.005,.018,span);let layer=i32(-packed)-8192;if(far<=0. || layer<0){return n;}
+ let mip=max(0.,lod+9.-f32(8u-textureNumLevels(med)));let e=max(span,1./512.);
+ let sx=textureSampleLevel(med,linear,uv-vec2f(e,0.),layer,mip).a-textureSampleLevel(med,linear,uv+vec2f(e,0.),layer,mip).a;
+ let sy=textureSampleLevel(med,linear,uv-vec2f(0.,e),layer,mip).a-textureSampleLevel(med,linear,uv+vec2f(0.,e),layer,mip).a;
+ let slope=clamp(vec2f(sx,sy)*(2.024/(512.*e))*1.,vec2f(-.9),vec2f(.9))*far;if(all(abs(slope)<vec2f(.004))){return n;}
+ let hop=i32(clamp(ceil(.00037/span),1.,8.));let reach=2.2*span*f32(hop)+.00006;let pos=eye()+z*d;
+ let a=pageStep(p,vec2i(hop,0),reach,pos,slot,uv,n);let b=pageStep(p,vec2i(0,hop),reach,pos,slot,uv,n);
+ let det=a.uv.x*b.uv.y-b.uv.x*a.uv.y;if(!(a.ok && b.ok && abs(det)>.02*length(a.uv)*length(b.uv))){return n;}
+ var T=(a.at*b.uv.y-b.at*a.uv.y)/det;var B=(b.at*a.uv.x-a.at*b.uv.x)/det;T-=n*dot(T,n);B-=n*dot(B,n);
+ let o=normalize(n+slope.x*T/max(length(T),.000001)+slope.y*B/max(length(B),.000001));return normalize(o+v*max(0.,.05-dot(o,v)));
+}
+fn bodyPage(raw:vec3f,tint:vec3f,uv:vec2f,lod:f32,packed:f32)->ActorCoat{
+? 73 398
+  result+=a.glow*select(room[1035].w,1.,hero>0. || legacy || style==48u);  if(!fur && style!=5u && style!=13u && style!=15u && style!=17u){
+   let glint=min(result,.59*sqrt(max(0.,room[1031].w))*incident.specular*select(reflectedScale,1.,subject));let matt=result-glint;let top=max(matt.r,max(matt.g,matt.b));
+   if(top>.14){let over=top-.14;result=matt*((.14+.19*over/(.19+over))/top)+glint;}
+  }
+  result+=a.glow*select(room[1035].w,1.,hero>0. || legacy || style==48u);
+? 89 132
+ let borderAxis=select(0u,u32(max(0.,-95.-edgeCode)),edgeCode<= -96. && edgeCode>= -98.); let borderAxis=select(select(0u,u32(max(0.,-95.-edgeCode)),edgeCode<= -96. && edgeCode>= -98.),1u,slot==35u||slot==36u||slot==38u);
+if 79 0
+ let lightfield=lamps(pos,n,v,iron,m.x,m.z,m.y,select(grPhase(p),-1.,actors));
+
+2 42 58
+  if(power<.001||ndl+wrap<=0.){continue;}
+  if(power<.001||(ndl+wrap<=0.&&leafThin<=0.)){continue;}
+
+2 64 113
+  let factor=saturate((ndl+wrap)/(1.+wrap));var attenuation=1.;
+  let through=leafThin*saturate(-ndl);let factor=max(saturate((ndl+wrap)/(1.+wrap)),through);var attenuation=1.;
+
+1 52 77
+,pos+n*.024,normalize(wRay)));rayQueryProceed(&rq);
+,pos+select(n*.024,l*.09,through>0.),normalize(wRay)));rayQueryProceed(&rq);
+
+1 59 128
+  result.diffuse+=light*factor;rest.diffuse+=blind*factor;
+  let veil=select(vec3f(1.),vec3f(1.20,1.08,.40),through>0.);result.diffuse+=light*factor*veil;rest.diffuse+=blind*factor*veil;
+
+1 79 222
+ let lightfield=lamps(pos,n,v,iron,m.x,m.z,m.y,select(grPhase(p),-1.,actors));
+ let leafPixel=!actors && (kind==18u || (slot==1120u && !(fract(uv.x)>.5 && fract(uv.y)>.5)));leafThin=select(0.,.55,leafPixel);
+ let lightfield=lamps(pos,n,v,iron,m.x,m.z,m.y,select(grPhase(p),-1.,actors));
+ leafThin=0.;
+
+1 24 117
+ let plainColour=color;
+ if(legacy && leafPixel){color+=pigment*.5*.55*vec3f(1.20,1.08,.40)*ambient(pos,-n).rgb*ao;}
+ let plainColour=color;
+
+1 31 61
+fn lampList(pos:vec3f)->vec2u{
+var<private> leafThin:f32=0.;
+fn lampList(pos:vec3f)->vec2u{
+
+end 0 0
+
+* 230 497
+rayQueryInitialize(&rq,world,RayDesc(5u,1u,.025,max(.03,length(wRay)-select(max(.11,b.w),.11,cam.space[5].y>1.5||(cam.space[5].y>.5&&face.w!=0.&&aim<.1))),pos+select(n*.024,l*.09,through>0.),normalize(wRay)));rayQueryProceed(&rq);{let rayEnd=max(.03,length(wRay)-select(max(.11,b.w),.11,cam.space[5].y>1.5||(cam.space[5].y>.5&&face.w!=0.&&aim<.1)));let rayFrom=pos+select(n*.024,l*.09,through>0.);let rayWay=normalize(wRay);let skin=select(.16,.026,through>0.);rayQueryInitialize(&rq,world,RayDesc(5u|16u,1u,.025,min(rayEnd,skin),rayFrom,rayWay));rayQueryProceed(&rq);if(rayQueryGetCommittedIntersection(&rq).kind==0u&&rayEnd>skin){rayQueryInitialize(&rq,world,RayDesc(5u,1u,skin,rayEnd,rayFrom,rayWay));rayQueryProceed(&rq);}}
+* 15 6
+textureLoad(gb,kitAt(
+* 33 42
+tagged(kitAt(hit,0).w&4095u,128u)tagged(textureLoad(gb,hit,0).w&4095u,128u)
+* 27 36
+let id=kitAt(px,0).w&4095u;let id=textureLoad(gb,px,0).w&4095u;
+* 32 41
+tagged(kitAt(px,0).w&4095u,128u)tagged(textureLoad(gb,px,0).w&4095u,128u)
+* 35 44
+let g=kitAt(p,0);let n=normal(g,d);let g=textureLoad(gb,p,0);let n=normal(g,d);
+* 54 63
+let g=kitAt(p,0);let finish=textureLoad(finishIn,p,0);let g=textureLoad(gb,p,0);let finish=textureLoad(finishIn,p,0);
+1 28 1796
+fn tagged(slot:u32,bits:u32)fn kitAt(p:vec2i,l:i32)->vec4u{
+ let g=textureLoad(gb,p,l);if((g.w&0x02000000u)==0u||!tagged(g.w&4095u,4096u)||!tagged(g.w&4095u,128u)){return g;}
+ var page=0u;switch((g.w>>12u)&8191u){case 1201u:{page=1082u;}case 700u:{page=1083u;}case 4150u:{page=1084u;}case 546u:{page=1085u;}case 523u:{page=1086u;}case 2524u:{page=1087u;}case 2493u:{page=1088u;}case 3037u:{page=1089u;}case 1707u:{page=1090u;}case 3405u:{page=1091u;}case 561u:{page=1092u;}case 730u:{page=1093u;}case 3757u:{page=1094u;}case 4165u:{page=1095u;}case 757u:{page=1096u;}case 3281u:{page=1097u;}case 697u:{page=1098u;}case 3861u:{page=1099u;}case 4157u:{page=1100u;}case 1251u:{page=1101u;}case 2011u:{page=1102u;}case 1049u:{page=1103u;}case 3244u:{page=1104u;}case 3723u:{page=1105u;}case 1023u:{page=1106u;}case 1284u:{page=1107u;}case 3987u:{page=1108u;}case 2446u:{page=1109u;}case 1968u:{page=1110u;}case 698u:{page=1111u;}case 3189u:{page=1112u;}case 1099u:{page=1113u;}case 2714u:{page=1114u;}case 2826u:{page=1115u;}case 2712u:{page=1116u;}case 1990u:{page=1117u;}case 2438u:{page=1118u;}case 4156u:{page=1119u;}case 4172u:{page=1120u;}case 3025u:{page=1121u;}case 909u:{page=1122u;}case 2543u:{page=1123u;}case 4177u:{page=1124u;}case 4127u:{page=1125u;}case 3268u:{page=1126u;}case 3222u:{page=1127u;}case 3755u:{page=1128u;}case 2277u:{page=1129u;}case 3303u:{page=1130u;}case 1973u:{page=1131u;}case 4139u:{page=1132u;}case 2239u:{page=1133u;}case 2227u:{page=1134u;}case 4253u:{page=1135u;}case 719u:{page=1136u;}default:{return g;}}
+ if(page>=arrayLength(&pages)||abs(pageTicket(page).z-1.1)>.02){return g;}
+ return vec4u(pack2x16unorm(fract(unpack2x16unorm(g.x)*2.05-.025)),g.y,(g.z&0xff000000u)|0x00808080u,page|(u32(clamp(f32(g.w>>26u)*.25+9.0356,0.,31.)*256.)<<12u)|(63u<<26u));
+}
+fn tagged(slot:u32,bits:u32)
+1 29 30
+select(grPhase(p),-1.,actors)select(diceRoll(p),-1.,actors)

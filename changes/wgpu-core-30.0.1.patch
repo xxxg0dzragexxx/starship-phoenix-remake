@@ -1,0 +1,76 @@
+diff --git a/README_RAC_RS.txt b/README_RAC_RS.txt
+new file mode 100644
+index 0000000..2807deb
+--- /dev/null
++++ b/README_RAC_RS.txt
+@@ -0,0 +1,20 @@
++wgpu-core 30.0.1 as shipped on crates.io, with ONE change for the Starship Phoenix remake (MIT OR Apache-2.0, see LICENSE.MIT / LICENSE.APACHE).
++
++What changed
++  src/command/ray_tracing.rs, `validate_acceleration_structure_actions`: a command buffer that uses a TLAS now also holds every BLAS in it
++  (`self.trackers.blas_s.insert_single`), as a command buffer that builds one does already. src/device/queue.rs: `&mut` twice, so that it may.
++  Nothing else differs from the published crate (`diff -r` against the cargo registry; .cargo-ok, .cargo_vcs_info.json and Cargo.lock are left out).
++
++Why
++  A TLAS holds the BLASes of its NEWEST build (`dependencies`). A picture that draws with an unchanged TLAS held the TLAS, but none of the BLASes.
++  When the next picture built the TLAS with another BLAS and the old one had no owner left, it was destroyed at once, also while the card was still
++  drawing the picture before. A large BLAS has a memory block of its own, which was given back at that moment: MMU fault, driver reset,
++  "the device is lost". Seen with the ray tracing room of the remake (147 MB), made anew when an object in it moves (trace/moved.rs).
++  Any planet with a large room can meet it.
++
++How it is used
++  exe_rc3_all/Cargo.toml: [patch.crates-io] wgpu-core = { path = "../vendor/wgpu-core" }, as for wgpu-hal.
++
++How to test
++  RAC_TUNE=,room_churn=40 makes another room every 40 pictures. The log line "ray tracing room without ..." ends with "N pictures since the last list":
++  from 1 on, the picture before used the list without building it.
+diff --git a/src/command/ray_tracing.rs b/src/command/ray_tracing.rs
+index 71c8bd5..684d254 100644
+--- a/src/command/ray_tracing.rs
++++ b/src/command/ray_tracing.rs
+@@ -468,7 +468,7 @@ pub(crate) fn build_acceleration_structures(
+ 
+ impl CommandBufferMutable {
+     pub(crate) fn validate_acceleration_structure_actions(
+-        &self,
++        &mut self,
+         snatch_guard: &SnatchGuard,
+         command_index_guard: &mut RwLockWriteGuard<CommandIndices>,
+     ) -> Result<(), ValidateAsActionsError> {
+@@ -534,6 +534,9 @@ impl CommandBufferMutable {
+                             ));
+                         }
+                         blas.try_raw(snatch_guard)?;
++                        // rac-rs (README_RAC_RS.txt): these commands use the geometry, so they hold it until the card is done with them.
++                        // The TLAS holds only what its newest build put into it, and that can be another one while these commands still run.
++                        self.trackers.blas_s.insert_single(blas.clone());
+                     }
+                 }
+             }
+diff --git a/src/device/queue.rs b/src/device/queue.rs
+index 1c0ac26..1e796f2 100644
+--- a/src/device/queue.rs
++++ b/src/device/queue.rs
+@@ -1395,11 +1395,11 @@ impl Queue {
+                             .and_then(|data| mem::take(&mut data.trace_commands));
+ 
+                         let mut baked = match cmd_buf_data {
+-                            Ok(cmd_buf_data) => {
++                            Ok(mut cmd_buf_data) => {
+                                 let res = validate_command_buffer(
+                                     command_buffer,
+                                     self,
+-                                    &cmd_buf_data,
++                                    &mut cmd_buf_data,
+                                     &submission.snatch_guard,
+                                     &mut submission.surface_textures,
+                                     &mut used_surface_textures,
+@@ -2053,7 +2053,7 @@ impl Global {
+ fn validate_command_buffer(
+     command_buffer: &CommandBuffer,
+     queue: &Queue,
+-    cmd_buf_data: &crate::command::CommandBufferMutable,
++    cmd_buf_data: &mut crate::command::CommandBufferMutable,
+     snatch_guard: &SnatchGuard,
+     surface_textures: &mut FastHashMap<*const Texture, Arc<Texture>>,
+     used_surface_textures: &mut track::TextureUsageScope,

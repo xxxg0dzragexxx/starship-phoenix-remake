@@ -1,0 +1,6 @@
+Phoenix installer and packer, GPL version 3. See LICENSE.
+Includes the RAC-RS 3 port's RACSLIM1 codec, GPL version 3.
+src/slim.rs and src/slim/ derive from rac-rs/src/engine/slim.rs and slim/.
+Lightbox changes, 2026-12-28. Removed the game and maintenance interfaces,
+bounded memory and substituted scoped workers for the game worker pool.
+The codec modules retain the port's original comments and notices.

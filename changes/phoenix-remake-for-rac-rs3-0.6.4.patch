@@ -1,0 +1,1060 @@
+diff --git a/THIRD_PARTY.md b/THIRD_PARTY.md
+index 15c3d47..9b816aa 100644
+--- a/THIRD_PARTY.md
++++ b/THIRD_PARTY.md
+@@ -144,7 +144,8 @@ The game (`rac3-play.exe`) and the level tool (`tools/levels.exe`) are built wit
+ Each one with its version, licence and origin is listed in `licenses/crates/crates.tsv`; their licence texts are in
+ `licenses/crates/CRATES.txt`. Three of them ship no text of their own: dasp_sample 0.11.0 and profiling 1.0.18 are used under
+ Apache-2.0, and spirv 0.4.0 is Apache-2.0. wgpu-hal 30.0.1 (MIT OR Apache-2.0) is a changed copy; the changes are described in the
+-source in `vendor/wgpu-hal/README_RAC_RS.txt`. The level tool contains Zstandard 1.6.0
++source in `vendor/wgpu-hal/README_RAC_RS.txt`. In the Starship Phoenix remake wgpu-core 30.0.1 (MIT OR Apache-2.0) is a changed copy
++too, see `vendor/wgpu-core/README_RAC_RS.txt`. The level tool contains Zstandard 1.6.0
+ (Copyright Meta Platforms, Inc. and affiliates, BSD-3-Clause) through the library zstd-sys.
+ 
+ ## Compiler and linker on your PC
+diff --git a/parts/p4/speed/stage42/host26_40/src/lib.rs b/parts/p4/speed/stage42/host26_40/src/lib.rs
+index d26d57b..23da3fd 100644
+--- a/parts/p4/speed/stage42/host26_40/src/lib.rs
++++ b/parts/p4/speed/stage42/host26_40/src/lib.rs
+@@ -26,6 +26,7 @@ mod fill_bound;
+ mod emitter;
+ mod relief;
+ mod preview;
++pub mod remake;
+ mod coverage;
+ mod distant; pub mod inside;
+ pub use distant::Distant;
+diff --git a/parts/p4/speed/stage42/host26_40/src/programs.rs b/parts/p4/speed/stage42/host26_40/src/programs.rs
+index 37312b8..979f71f 100644
+--- a/parts/p4/speed/stage42/host26_40/src/programs.rs
++++ b/parts/p4/speed/stage42/host26_40/src/programs.rs
+@@ -172,6 +172,7 @@ impl Recipe {
+                 attribution::adapt(code.to_mut());
+             }
+             if text.contains("fn gloss(") && let Some(m)=preview::load(d,&code) {return m;}
++            if text.contains("fn gloss(") && let Some(m)=remake::module(d,light_id,&code) {return m;}
+             shader(d, ShaderModuleDescriptor {
+                 label: None,
+                 source: ShaderSource::Wgsl(code),
+diff --git a/parts/p4/speed/stage42/host26_40/src/remake.rs b/parts/p4/speed/stage42/host26_40/src/remake.rs
+new file mode 100644
+index 0000000..8bd99fb
+--- /dev/null
++++ b/parts/p4/speed/stage42/host26_40/src/remake.rs
+@@ -0,0 +1,95 @@
++//! [REMAKE] Changed light programs for one single map (engine remake.rs): a list of text steps, played on the finished text of that map's own
++//! programs. All other maps keep the makers' texts. A step that does not fit, or a text the card refuses, leaves the makers' program in place.
++//! Form of the file: "light steps 1", then per step a line "HOW OLDBYTES NEWBYTES" and both texts. HOW: `?` = nowhere or once, 1 to 9 = exactly so
++//! often, `*` = everywhere, `if` = the steps up to `end` count only where OLD stands exactly once.
++use super::*;
++use std::sync::OnceLock;
++use wgpu::{Device, ErrorFilter, ShaderModule, ShaderModuleDescriptor, ShaderSource};
++
++struct Step {how:u8,old:String,new:String}
++const IF:u8=b'i';
++const END:u8=b'e';
++/// Most steps, and most bytes a changed text may have.
++const MOST:(usize,usize)=(4096,16<<20);
++static STEPS:OnceLock<(u8,Vec<Step>)>=OnceLock::new();
++
++/// Before the first lighting program: the map and the contents of its file.
++pub fn set(map:u8,file:&[u8])->Result<usize,&'static str> {
++    let steps=read(file).ok_or("the light steps are damaged")?;
++    let n=steps.len();
++    let _=STEPS.set((map,steps));
++    Ok(n)
++}
++fn read(file:&[u8])->Option<Vec<Step>> {
++    let mut rest=file.strip_prefix(b"light steps 1\n")?;
++    let mut out=Vec::new();
++    while !rest.is_empty() {
++        let end=rest.iter().position(|&b|b==b'\n')?;
++        let line=std::str::from_utf8(&rest[..end]).ok()?;
++        rest=&rest[end+1..];
++        let mut words=line.split(' ');
++        let how=*words.next()?.as_bytes().first()?;
++        if !matches!(how,b'?'|b'*'|b'1'..=b'9'|IF|END) {return None;}
++        let mut text=|n:usize|->Option<String> {
++            let (a,b)=rest.split_at_checked(n)?;
++            rest=b;
++            Some(std::str::from_utf8(a).ok()?.to_owned())
++        };
++        let (a,b)=(words.next()?.parse().ok()?,words.next()?.parse().ok()?);
++        let (old,new)=(text(a)?,text(b)?);
++        rest=rest.strip_prefix(b"\n")?;
++        if old.is_empty()!=(how==END) || out.len()>=MOST.0 {return None;}
++        out.push(Step{how,old,new});
++    }
++    (!out.is_empty()).then_some(out)
++}
++/// Err: the number of the step that does not fit and how often its place was found.
++fn play(text:&str,steps:&[Step])->Result<String,(usize,usize)> {
++    let mut t=text.to_owned();
++    let mut skip=false;
++    for (i,s) in steps.iter().enumerate() {
++        if s.how==END {skip=false;continue;}
++        if skip {continue;}
++        let n=t.matches(s.old.as_str()).count();
++        match s.how {
++            IF=>{skip=n!=1;continue;}
++            b'?' if n>1=>return Err((i,n)),
++            c @ b'1'..=b'9' if n!=usize::from(c-b'0')=>return Err((i,n)),
++            _=>{}
++        }
++        if n.saturating_mul(s.new.len()).saturating_add(t.len())>MOST.1 {return Err((i,n));}
++        if n>0 {t=t.replace(s.old.as_str(),&s.new);}
++    }
++    Ok(t)
++}
++/// The changed program of this text when it belongs to the map of the remake.
++pub(super) fn module(d:&Device,map:Option<u8>,code:&str)->Option<ShaderModule> {
++    let (mine,steps)=STEPS.get()?;
++    if map!=Some(*mine) {return None;}
++    let text=play(code,steps).map_err(|(i,n)|eprintln!("remake: map {mine}: light step {i} found {n} times, this program stays the makers'")).ok()?;
++    let validation=d.push_error_scope(ErrorFilter::Validation);
++    let internal=d.push_error_scope(ErrorFilter::Internal);
++    let module=programs::shader(d,ShaderModuleDescriptor{label:None,source:ShaderSource::Wgsl(text.into())});
++    let bad=pollster::block_on(internal.pop());
++    let refused=pollster::block_on(validation.pop());
++    if let Some(e)=bad.or(refused) {
++        eprintln!("remake: map {mine}: a light program was refused, the makers' own stays. {e}");
++        return None;
++    }
++    Some(module)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    #[test]
++    fn steps_fit_or_leave_the_text_alone() {
++        let file=b"light steps 1\n? 1 2\naAB\n2 1 1\nxy\nif 1 0\nq\n* 1 1\nzw\nend 0 0\n\n";
++        let s=read(file).unwrap();
++        assert_eq!(play("a x x z",&s).unwrap(),"AB y y z");
++        assert_eq!(play("a x x z q",&s).unwrap(),"AB y y w q");
++        assert_eq!(play("aa x x",&s),Err((0,2)));
++        assert_eq!(play("a x",&s),Err((1,1)));
++        assert!(read(b"light steps 1\n? 9 2\naAB\n").is_none());
++    }
++}
+diff --git a/rac-rs/exe_rc3_all/Cargo.toml b/rac-rs/exe_rc3_all/Cargo.toml
+index cf5dbc6..8438ce1 100644
+--- a/rac-rs/exe_rc3_all/Cargo.toml
++++ b/rac-rs/exe_rc3_all/Cargo.toml
+@@ -29,6 +29,8 @@ embed-manifest = "1"
+ # As ../Cargo.toml (vendor/wgpu-hal/README_RAC_RS.txt).
+ [patch.crates-io]
+ wgpu-hal = { path = "../vendor/wgpu-hal" }
++# [REMAKE] vendor/wgpu-core/README_RAC_RS.txt
++wgpu-core = { path = "../vendor/wgpu-core" }
+ 
+ # Use the normal engine partitioning so the large native renderer
+ # stays within the build PC's memory reserve. Group the smaller hot crates.
+diff --git a/rac-rs/src/engine/lib.rs b/rac-rs/src/engine/lib.rs
+index 4157f9f..27232fe 100644
+--- a/rac-rs/src/engine/lib.rs
++++ b/rac-rs/src/engine/lib.rs
+@@ -137,6 +137,7 @@ pub mod wine;
+ pub mod install;
+ pub mod level_gate; // [P84 GATE] maps whose files are still coming
+ pub mod refused; // [P83 INSTALL] data files that are there but not usable
++pub mod remake; // [REMAKE] one map with new parts, all others as they were
+ pub mod install_data; // [P83 INSTALL] start without a script: play.cfg, data folder
+ 
+ pub use install::{app_name, install_root};
+diff --git a/rac-rs/src/engine/remake.rs b/rac-rs/src/engine/remake.rs
+new file mode 100644
+index 0000000..f755283
+--- /dev/null
++++ b/rac-rs/src/engine/remake.rs
+@@ -0,0 +1,217 @@
++//! [REMAKE] The remake of one map beside the makers' pictures: everything of it that is not a file of that map alone counts on that map only, all other
++//! maps stay as they are. Folder `RAC_REMAKE` (an installed game: `<data>/phoenix` when it is there) with `remake.txt`, one setting a line, `#` = a note:
++//!   map 3              the map (always there, else there is no remake)
++//!   hide 1ea3 1e97     class ids (hex) of moving bodies that are not drawn there
++//!   craters 0          no crater collision there: its memory belongs to the walkable room of the remake
++//!   room ADDRESS MARK  the word (hex, both) by which that memory shows that the room lies in it (crater_coll.rs clears it for the other maps)
++//!   room ADDRESS MARK POINTER TREE  and where the map keeps the address of its ground tree, and the disc's own tree (hex): a quick save that
++//!                      carries the room of another version gets that one back
++//!   place X Y Z        the disc's own scenery stands there (own_places.rs); with one such line the built in list of the map does not count
++//!   bare X Y Z         origin of an old part whose painted reflection is left out (tie_gloss.rs)
++//!   lamps A B          pages A to B - 1 are new parts: the old glow is not drawn over them (lamp_shine.rs)
++//!   budget N           points of detailed bodies in one picture (studio/casting.rs)
++//! Beside it: `figures/index.tsv` with its meshes and `detail/ID.mesh` stand in for those of the look folder; `light.txt` = steps on the texts of the
++//! light programs (renderer crate, remake.rs); `ground.txt` = the walkable room for the port's own copy of the walls (`ground`); `files.txt` = what a
++//! whole copy has (`damaged`). The pictures of the map lie in `pages` (RAC_PAGES_DIR).
++use std::collections::{HashMap, HashSet};
++use std::path::{Path, PathBuf};
++use std::sync::OnceLock;
++use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
++
++type V3 = [f32; 3];
++/// Triangles of the walls with their kind and the cell this copy counts in (None = every cell it touches).
++pub type Faces = Vec<([V3; 3], u8, Option<[i32; 3]>)>;
++
++#[derive(Default)]
++pub struct Remake {
++	dir: PathBuf,
++	map: usize,
++	hide: Vec<u16>,
++	no_craters: bool,
++	pub room: Option<(u32, u32)>,
++	pub tree: Option<(u32, u32)>,
++	places: Vec<[V3; 2]>,
++	bare: Vec<V3>,
++	/// First and last + 1 page of the new parts.
++	pub lamps: [f32; 2],
++	pub budget: Option<usize>,
++	/// Body -> its style, as in the look folder's `index.tsv`.
++	figures: HashMap<u64, u32>,
++}
++
++/// The map that is in the renderer.
++static HERE: AtomicUsize = AtomicUsize::new(usize::MAX);
++/// Most bytes of a text of the remake.
++const MOST: u64 = 1 << 20;
++
++fn read(text: &str) -> Result<Remake, String> {
++	let mut r = Remake { map: usize::MAX, ..Remake::default() };
++	let mut once = Vec::new();
++	for line in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
++		let (key, rest) = line.split_once(char::is_whitespace).unwrap_or((line, ""));
++		let words: Vec<&str> = rest.split_whitespace().collect();
++		let bad = || format!("line {line:?}");
++		let nums = |n: usize| words.iter().map(|w| w.parse::<f32>().ok().filter(|x| x.is_finite())).collect::<Option<Vec<_>>>().filter(|v| v.len() == n).ok_or_else(bad);
++		// A setting that can stand there only once: twice is a damaged file.
++		if !matches!(key, "hide" | "place" | "bare") {
++			if once.contains(&key) { return Err(bad()); }
++			once.push(key);
++		}
++		match key {
++			"map" => r.map = rest.trim().parse().map_err(|_| bad())?,
++			"hide" => r.hide.extend(words.iter().map(|w| u16::from_str_radix(w, 16)).collect::<Result<Vec<_>, _>>().map_err(|_| bad())?),
++			"craters" => r.no_craters = nums(1)?[0] == 0.,
++			"room" => match words.iter().map(|w| u32::from_str_radix(w, 16)).collect::<Result<Vec<_>, _>>().map_err(|_| bad())?[..] {
++				[at, mark] => r.room = Some((at, mark)),
++				[at, mark, pointer, tree] => (r.room, r.tree) = (Some((at, mark)), Some((pointer, tree))),
++				_ => return Err(bad()),
++			},
++			"place" => { let v = nums(3)?; r.places.push([-0.5, 0.5].map(|s| [v[0] + s, v[1] + s, v[2] + s])) }
++			"bare" => { let v = nums(3)?; r.bare.push([v[0], v[1], v[2]]) }
++			"lamps" => { let v = nums(2)?; r.lamps = [v[0], v[1]] }
++			"budget" => r.budget = Some(nums(1)?[0] as usize),
++			_ => return Err(bad()),
++		}
++	}
++	if r.map == usize::MAX { Err("no map".into()) } else { Ok(r) }
++}
++
++/// A text of the remake, if it has a size that such a text can have.
++fn bytes(path: &Path) -> std::io::Result<Vec<u8>> {
++	if std::fs::metadata(path)?.len() > MOST { return Err(std::io::Error::other("too long")); }
++	std::fs::read(path)
++}
++fn settings(dir: &Path) -> Option<Remake> {
++	let path = dir.join("remake.txt");
++	let text = bytes(&path).and_then(|b| String::from_utf8(b).map_err(std::io::Error::other)).inspect_err(|e| eprintln!("remake: {}: {e}", path.display())).ok()?;
++	read(&text).inspect_err(|e| eprintln!("remake: remake.txt is not used: {e}")).ok()
++}
++/// `files.txt`: `SIZE<tab>NAME` for every file of the remake below the data folder. One that is missing or has another size = half a ship, whose floors
++/// do not fit its walls: such a copy says so instead of starting (install_start.rs). Without the list nothing is looked at: who changes files on
++/// purpose takes it away.
++pub fn damaged(data: &Path, dir: &Path) -> Option<String> {
++	let text = String::from_utf8(bytes(&dir.join("files.txt")).ok()?).ok()?;
++	let mut bad = text.lines().filter_map(|l| l.split_once('\t')).filter(|(size, name)| crate::slim::size(data.join(name)).ok() != size.parse().ok());
++	let (_, first) = bad.next()?;
++	Some(match bad.count() { 0 => first.to_string(), n => format!("{first} and {n} more") })
++}
++/// Is there a remake in this folder, with settings that can be read? (install_start.rs: else nothing of it is used.)
++pub fn whole(dir: &Path) -> bool { dir.join("remake.txt").is_file() && settings(dir).is_some() }
++
++fn corners(t: &[V3; 3]) -> [[u32; 3]; 3] {
++	let mut k = t.map(|p| p.map(f32::to_bits));
++	k.sort_unstable();
++	k
++}
++/// `ground.txt`: `drop` and nine numbers = a triangle of the disc that is gone, `face KIND` and nine numbers = a new one. It counts as a whole or not at
++/// all; a triangle to drop that this map does not have = the text of another map.
++fn walls(text: &str, disc: &mut Faces) -> Result<[usize; 2], String> {
++	let (mut drop, mut new) = (HashSet::new(), Faces::new());
++	for line in text.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with('#')) {
++		let bad = || format!("line {line:?}");
++		let mut words = line.split_whitespace();
++		let key = words.next();
++		let kind = if key == Some("face") { words.next().and_then(|w| w.parse::<u8>().ok()).ok_or_else(bad)? } else { 0 };
++		let v: Vec<f32> = words.map(|w| w.parse::<f32>().ok().filter(|x| x.is_finite())).collect::<Option<_>>().ok_or_else(bad)?;
++		let &[a, b, c, d, e, f, g, h, i] = &v[..] else { return Err(bad()) };
++		let t = [[a, b, c], [d, e, f], [g, h, i]];
++		match key {
++			Some("drop") => drop.extend([corners(&t)]),
++			Some("face") => new.push((t, kind, None)),
++			_ => return Err(bad()),
++		}
++	}
++	let there: HashSet<_> = disc.iter().map(|f| corners(&f.0)).filter(|k| drop.contains(k)).collect();
++	if there.len() != drop.len() { return Err(format!("{} of {} old triangles are not there", drop.len() - there.len(), drop.len())); }
++	disc.retain(|f| !drop.contains(&corners(&f.0)));
++	let n = [drop.len(), new.len()];
++	disc.append(&mut new);
++	Ok(n)
++}
++
++/// The remake this game was started with.
++pub fn get() -> Option<&'static Remake> {
++	static ONE: OnceLock<Option<Remake>> = OnceLock::new();
++	ONE.get_or_init(|| {
++		let dir = PathBuf::from(std::env::var_os("RAC_REMAKE").filter(|d| !d.is_empty())?);
++		let mut r = settings(&dir)?;
++		for row in String::from_utf8(bytes(&dir.join("figures").join("index.tsv")).unwrap_or_default()).unwrap_or_default().lines() {
++			let mut cols = row.split_whitespace();
++			let Some(id) = cols.next().and_then(|v| u64::from_str_radix(v, 16).ok()) else { continue };
++			let Some(style) = cols.nth(1).and_then(|v| v.parse().ok()).filter(|n| (32..=38).contains(n)) else { continue };
++			r.figures.insert(id, style);
++		}
++		r.dir = dir;
++		eprintln!("remake: map {}: {} bodies, {} hidden classes, {} places of the disc", r.map, r.figures.len(), r.hide.len(), r.places.len());
++		Some(r)
++	}).as_ref()
++}
++/// The remake, when `level` is its map.
++pub fn on(level: usize) -> Option<&'static Remake> { get().filter(|r| r.map == level) }
++/// The remake, when its map is in the renderer.
++pub fn here() -> Option<&'static Remake> { on(HERE.load(Relaxed)) }
++/// A map goes into the renderer: before its bodies are made.
++pub fn enter(level: usize) { HERE.store(level, Relaxed); }
++
++impl Remake {
++	pub fn map(&self) -> usize { self.map }
++	pub fn figure(&self, id: u64) -> Option<u32> { self.figures.get(&id).copied() }
++	pub fn figures(&self) -> PathBuf { self.dir.join("figures") }
++	/// A file that stands in for one of the look folder.
++	pub fn file(&self, name: &str) -> Option<PathBuf> { Some(self.dir.join(name)).filter(|p| crate::slim::is_file(p)) }
++	/// The steps for the light programs.
++	pub fn light(&self) -> Option<Vec<u8>> { bytes(&self.dir.join("light.txt")).ok() }
++	/// The room mod writes its floors and walls into the game's memory. The port's own copy of the disc's walls (camera, solid scenery) gets them here:
++	/// without this the camera stays behind the old wall when the player goes through the new door.
++	pub fn ground(&self, disc: &mut Faces) {
++		let path = self.dir.join("ground.txt");
++		if !crate::slim::is_file(&path) { return; }
++		match bytes(&path).map_err(|e| e.to_string()).and_then(|b| String::from_utf8(b).map_err(|e| e.to_string())).and_then(|t| walls(&t, disc)) {
++			Ok([gone, new]) => eprintln!("remake: walls: {gone} old triangles gone, {new} new"),
++			Err(e) => eprintln!("remake: ground.txt is not used: {e}"),
++		}
++	}
++	pub fn hides(&self, class: u16) -> bool { self.hide.contains(&class) }
++	pub fn places(&self) -> Option<&[[V3; 2]]> { Some(self.places.as_slice()).filter(|p| !p.is_empty()) }
++	pub fn is_bare(&self, at: V3) -> bool { self.bare.iter().any(|b| (0..3).all(|k| (b[k] - at[k]).abs() < 0.02)) }
++}
++/// Does the crater collision keep its hands off this map?
++pub fn no_craters(level: u32) -> bool { on(level as usize).is_some_and(|r| r.no_craters) }
++
++#[cfg(test)]
++mod tests {
++	use super::*;
++	#[test]
++	fn a_file_says_what_belongs_to_the_map() {
++		let r = read("# note\nmap 3\nhide 1ea3 b\ncraters 0\nroom f6020 1a\nplace 1 2 3\nbare 4 5 6.5\nlamps 10 20\nbudget 780000\n").unwrap();
++		assert!(r.map == 3 && r.room == Some((0xf6020, 0x1a)) && r.hides(0xb) && !r.hides(0xc) && r.no_craters && r.lamps == [10., 20.] && r.budget == Some(780000));
++		assert!(r.is_bare([4.01, 5., 6.5]) && !r.is_bare([4.1, 5., 6.5]) && r.places().unwrap()[0] == [[0.5, 1.5, 2.5], [1.5, 2.5, 3.5]]);
++		let r = read("map 3\nroom f5f80 1a 1e9200 a46a00\n").unwrap();
++		assert!(r.room == Some((0xf5f80, 0x1a)) && r.tree == Some((0x1e9200, 0xa46a00)) && read("map 3\nroom 1\n").is_err());
++		assert!(read("hide 1ea3\n").is_err() && read("map 3\nplace 1 2\n").is_err() && read("map 3\nnew 1\n").is_err() && read("map 3\nmap 4\n").is_err());
++		assert!(read("map 3\nhide b\nhide c\n").is_ok_and(|r| r.hides(0xb) && r.hides(0xc)));
++	}
++	#[test]
++	fn a_copy_with_missing_or_cut_off_files_is_found() {
++		let dir = std::env::temp_dir().join(format!("phoenix-files-{}", std::process::id()));
++		std::fs::create_dir_all(&dir).unwrap();
++		assert!(damaged(&dir, &dir).is_none());
++		std::fs::write(dir.join("a.bin"), b"four").unwrap();
++		std::fs::write(dir.join("files.txt"), "4\ta.bin\r\n").unwrap();
++		assert!(damaged(&dir, &dir).is_none());
++		std::fs::write(dir.join("files.txt"), "4\ta.bin\n5\ta.bin\n1\tb/c.bin\n").unwrap();
++		assert!(damaged(&dir, &dir) == Some("a.bin and 1 more".into()));
++		let _ = std::fs::remove_dir_all(&dir);
++	}
++	#[test]
++	fn the_room_replaces_old_walls_as_a_whole_or_not_at_all() {
++		let (a, b) = ([[0., 0., 0.], [1., 0., 0.], [0., 1., 0.]], [[2., 0., 0.], [3., 0., 0.], [2., 1., 0.25]]);
++		let disc: Faces = vec![(a, 31, Some([0, 0, 0])), (a, 31, Some([1, 0, 0])), (b, 31, Some([0, 0, 0]))];
++		let mut d = disc.clone();
++		assert!(walls("# note\ndrop 1 0 0 0 1 0 0 0 0\nface 31 5 5 5 6 5 5 5 6 5\n", &mut d) == Ok([1, 1]) && d == [disc[2], ([[5., 5., 5.], [6., 5., 5.], [5., 6., 5.]], 31, None)]);
++		for bad in ["drop 9 0 0 0 1 0 0 0 0\n", "drop 1 0 0 0 1 0 0 0\n", "face 31 5 5 5 6 5 5 5 6 x\n", "face 300 5 5 5 6 5 5 5 6 5\n", "new 1\n"] {
++			let mut d = disc.clone();
++			assert!(walls(bad, &mut d).is_err() && d == disc, "{bad}");
++		}
++	}
++}
+diff --git a/rac-rs/src/engine/viewer/lamp_shine.rs b/rac-rs/src/engine/viewer/lamp_shine.rs
+index 3ae6b49..67835b9 100644
+--- a/rac-rs/src/engine/viewer/lamp_shine.rs
++++ b/rac-rs/src/engine/viewer/lamp_shine.rs
+@@ -35,7 +35,7 @@ pub(super) fn on() -> bool {
+ }
+ 
+ pub(crate) const SHINE_WGSL: &str = r#"
+-struct GU { vp: mat4x4<f32>, p: vec4<f32>, k: vec4<f32>, svp: mat4x4<f32>, eye: vec4<f32> };
++struct GU { vp: mat4x4<f32>, p: vec4<f32>, k: vec4<f32>, svp: mat4x4<f32>, eye: vec4<f32>, r: vec4<f32> };
+ @group(0) @binding(0) var<uniform> g: GU;
+ @group(0) @binding(1) var zs: texture_depth_multisampled_2d;
+ @group(1) @binding(0) var t: texture_2d<f32>;
+@@ -79,6 +79,12 @@ fn moving(at: vec2<f32>, z: f32) -> bool {
+ // How far this pixel is a lit surface of the game: the mark, and nothing of the scene in front of it but the new body of the same lamp,
+ // which may stand a few centimetres before it (lamp_reach.rs). It fades out behind that, so no light jumps on or off.
+ fn lit(i: VO, at: vec2<f32>, c: vec4<f32>, across: vec3<f32>, down: vec3<f32>) -> f32 {
++	// [REMAKE] The lamps of new parts glow by their material.
++	if (g.p.w > 0.0 && g.r.w > 0.0) {
++		let fs = vec2<f32>(textureDimensions(front));
++		let page = f32(textureLoad(words, clamp(vec2<i32>(at * fs), vec2<i32>(0), vec2<i32>(fs) - vec2<i32>(1)), 0).w & 4095u);
++		if (page >= g.r.x && page < g.r.y) { return 0.0; }
++	}
+ 	let size = vec2<f32>(textureDimensions(zs));
+ 	let q = clamp(vec2<i32>(at * size), vec2<i32>(0), vec2<i32>(size) - vec2<i32>(1));
+ 	let z = textureLoad(zs, q, 0);
+@@ -92,6 +98,8 @@ fn lit(i: VO, at: vec2<f32>, c: vec4<f32>, across: vec3<f32>, down: vec3<f32>) -
+ 	let ray = i.at - g.eye.xyz;
+ 	let slant = max(abs(dot(n, ray)) / max(length(n) * length(ray), 1.0e-20), 0.3);
+ 	var free = max(g.p.x * i.far, 0.02 / slant);
++	// [REMAKE] An old lamp face that hangs in the air before the new picture: the new part is slimmer than the old one.
++	if (g.p.w > 0.0 && g.r.w > 0.0 && behind < -max(0.10, 0.006 * i.far) / slant) { return 0.0; }
+ 	// (Only a pixel the longer way decides is looked up.)
+ 	if (i.reach > 0.0 && behind > free && !moving(at, z)) { free = max(free, (i.reach * 1.1 + 0.02) / slant); }
+ 	return (1.0 - smoothstep(free, 2.0 * free, behind)) * smoothstep(g.p.y - 0.02, g.p.y + 0.06, c.a);
+@@ -290,7 +298,7 @@ impl RetailGlow {
+ 		let front = front.filter(|_| tune("lamp_cover", 1.) > 0.5);
+ 		let moving = front.as_ref().map_or(0., |f| f.moving as f32);
+ 		let write = crate::viewer::profile::span("lamp_uniform");
+-		queue.write_buffer(&p.ubuf, 0, bytemuck::bytes_of(&GlowU { vp: u.view_proj, p: [tune("lamp_ztol", 0.003), tune("glow_aref", A_REF), if crate::viewer::lamp_reach::on() { crate::viewer::lamp_reach::STEP } else { 0. }, moving], k: [tune("lamp_core", 1.).clamp(0., 1.), tune("lamp_halo", HALO).max(0.), clock(), tune("treasure_gleam", 1.).max(0.)], svp: u.sky_view_proj, o: u.eye }));
++		queue.write_buffer(&p.ubuf, 0, bytemuck::bytes_of(&GlowU { vp: u.view_proj, p: [tune("lamp_ztol", 0.003), tune("glow_aref", A_REF), if crate::viewer::lamp_reach::on() { crate::viewer::lamp_reach::STEP } else { 0. }, moving], k: [tune("lamp_core", 1.).clamp(0., 1.), tune("lamp_halo", HALO).max(0.), clock(), tune("treasure_gleam", 1.).max(0.)], svp: u.sky_view_proj, o: u.eye, r: crate::remake::here().map_or([0.; 4], |r| [r.lamps[0], r.lamps[1], 0., 1.]) }));
+ 		drop(write);
+ 		let setup = crate::viewer::profile::span("lamp_bind");
+ 		let views = front.as_ref().map_or([&s.none.0, &s.none.1], |f| [&f.depth, &f.words]);
+diff --git a/rac-rs/src/engine/viewer/retail_glow.rs b/rac-rs/src/engine/viewer/retail_glow.rs
+index b186879..55ada16 100644
+--- a/rac-rs/src/engine/viewer/retail_glow.rs
++++ b/rac-rs/src/engine/viewer/retail_glow.rs
+@@ -126,6 +126,8 @@ struct GlowU {
+ 	svp: [[f32; 4]; 4],
+ 	/// [b75 GL] The GS overlay's rectangle in the window (x0, y0, x1, y1 as shares of the window, y down; `fs_ovl`).
+ 	o: [f32; 4],
++	/// [REMAKE] The pages of new parts (first, last + 1), nothing, 1 = the map of a remake (lamp_shine.rs).
++	r: [f32; 4],
+ }
+ 
+ struct Src {
+@@ -652,7 +654,7 @@ impl RetailGlow {
+ 		let ht = hud.0.texture();
+ 		let tune = crate::devtune::f32;
+ 		let orect = self.ovl_rect.take().filter(|_| self.ovl.as_ref().is_some_and(|o| o.on)); // [b75 GL] set again by the pack each frame
+-		queue.write_buffer(&p.ubuf, 0, bytemuck::bytes_of(&GlowU { vp: u.view_proj, p: [tune("glow_ztol", Z_TOL), tune("glow_aref", A_REF), SRC.0 as f32, SRC.1 as f32], k: [tune("glow_tap", K[0]), tune("glow_gain", K[1]), ht.width() as f32, ht.height() as f32], svp: u.sky_view_proj, o: orect.unwrap_or_default() }));
++		queue.write_buffer(&p.ubuf, 0, bytemuck::bytes_of(&GlowU { vp: u.view_proj, p: [tune("glow_ztol", Z_TOL), tune("glow_aref", A_REF), SRC.0 as f32, SRC.1 as f32], k: [tune("glow_tap", K[0]), tune("glow_gain", K[1]), ht.width() as f32, ht.height() as f32], svp: u.sky_view_proj, o: orect.unwrap_or_default(), r: [0.; 4] }));
+ 		let setup = crate::viewer::profile::span("glow_bind");
+ 		let bind = bindings::group(&mut self.bindings.glow, device, "retail glow", &p.src_layout, &p.ubuf, depth, None);
+ 		drop(setup);
+diff --git a/rac-rs/src/engine/viewer/studio/casting.rs b/rac-rs/src/engine/viewer/studio/casting.rs
+index a27e974..48d495d 100644
+--- a/rac-rs/src/engine/viewer/studio/casting.rs
++++ b/rac-rs/src/engine/viewer/studio/casting.rs
+@@ -31,13 +31,18 @@ impl Library {
+         let path = if id==0xe5865b156c83f68b && self.dir.parent()?.join("by_parent").is_dir() {
+             self.dir.parent()?.join("by_parent").join(format!("{:016x}",parent?)).join(self.dir.file_name()?).join(format!("{id:016x}.mesh"))
+         } else {path};
+-        let path=if let Some(dir)=self.overlay.as_ref().filter(|_|self.approved.contains(&id)){
++        let mine=crate::remake::here().filter(|r|r.figure(id).is_some()).map(|r|r.figures());
++        let path=if let Some(dir)=mine.as_ref().or(self.overlay.as_ref().filter(|_|self.approved.contains(&id))){
+             let variant_file=variant.map(|v|dir.join("variants").join(format!("{v:04x}")).join(&file));
+             let attachment=parent.map(|h|dir.join("by_parent").join(format!("{h:016x}")).join(&file));
+             variant_file.into_iter().chain(attachment).find(|p|crate::slim::is_file(p)).unwrap_or_else(||dir.join(&file))
+         }else{path};
+ 		Some(path)
+ 	}
++	/// The style of this body: on the map of a remake its own list comes first.
++	fn style(&self, id: u64) -> Option<u32> {
++		crate::remake::here().and_then(|r| r.figure(id)).or_else(|| self.styles.get(&id).copied())
++	}
+ }
+ /// For ahead.rs: the file `make` would read for this body.
+ pub(super) fn form_file(base: &MobyClass) -> Option<(PathBuf, u64, bool)> {
+@@ -46,7 +51,7 @@ pub(super) fn form_file(base: &MobyClass) -> Option<(PathBuf, u64, bool)> {
+ 		return None;
+ 	}
+ 	let id = detail_key::key(base);
+-	lib.styles.get(&id)?;
++	lib.style(id)?;
+ 	Some((lib.form_path(id, base)?, id, true))
+ }
+ impl Library {
+@@ -209,7 +214,7 @@ impl Casting {
+ 		self.near.clone_from(&live.near);
+ 		let demand = self.demand(profile, film, eye, anchor, items);
+ 		self.near.clear();
+-		let mut left = profile.forms.budget;
++		let mut left = crate::remake::here().and_then(|r| r.budget).unwrap_or(profile.forms.budget);
+ 		let maximum = profile.forms.maximum;
+ 		let mut used = live.places.used();
+ 		for (&alias, before) in &live.shapes {
+@@ -251,12 +256,12 @@ impl Casting {
+ 			return None;
+ 		}
+ 		let id = detail_key::key(base);
+-		if !lib.styles.contains_key(&id) && let Some(&finish) = lib.rigid.get(&id) {
++		if lib.style(id).is_none() && let Some(&finish) = lib.rigid.get(&id) {
+ 			let path = lib.dir.join("rigid").join(format!("{id:016x}.mesh"));
+ 			detail::rigid(base, &path, id, finish)?;
+ 			return None;
+ 		}
+-		let &kind = lib.styles.get(&id)?;
++		let kind = lib.style(id)?;
+ 		let offset = 1152. + ((kind - 32) * 96) as f32;
+ 		let path = lib.form_path(id, base)?;
+ 		if crate::devtune::f32("face_probe", 0.) > 0.5 {
+@@ -346,7 +351,8 @@ impl Casting {
+ 	}
+ 	/// Vertices of this picture, then places on the card, in the order of `demand`.
+ 	fn settle(&mut self, lib: &Library, demand: Vec<(f32, u32, u32, bool)>) {
+-		let mut budget = lib.budget;
++		let whole = crate::remake::here().and_then(|r| r.budget).unwrap_or(lib.budget);
++		let mut budget = whole;
+ 		self.near.clear();
+ 		let (wanted, mut left_out) = (demand.len(), 0usize); // [P83]
+ 		let mut chosen = Vec::new();
+@@ -381,10 +387,10 @@ impl Casting {
+ 			self.near.insert((alias, id));
+ 		}
+ 		// [P83] One line per change (the first 60): how full the budget is and what found no place.
+-		let now = (self.near.len(), wanted, lib.budget - budget, left_out);
++		let now = (self.near.len(), wanted, whole - budget, left_out);
+ 		if now != self.told.0 && self.told.1 < 60 {
+ 			self.told = (now, self.told.1 + 1);
+-			eprintln!("studio: {} of {} bodies near the camera detailed, {} vertices of {}, {} found no place, {} of {} kept on the card", now.0, now.1, now.2, lib.budget, now.3, self.places.used(), lib.maximum);
++			eprintln!("studio: {} of {} bodies near the camera detailed, {} vertices of {}, {} found no place, {} of {} kept on the card", now.0, now.1, now.2, whole, now.3, self.places.used(), lib.maximum);
+ 		}
+ 	}
+ 	/// Places that went back in the last `aim`: (body, how many of its last slots). The pack gives those slots to others.
+@@ -467,5 +473,5 @@ impl super::super::Gpu {
+ /// When a replacement exists, do not draw an older version of the same
+ /// unit from an immutable winner skin stream.
+ pub fn approved(id:u64)->bool {
+-    super::profile().is_some_and(|p|p.forms.approved.contains(&id))
++    super::profile().is_some_and(|p|p.forms.approved.contains(&id)) || crate::remake::here().is_some_and(|r|r.figure(id).is_some())
+ }
+diff --git a/rac-rs/src/engine/viewer/studio/detail.rs b/rac-rs/src/engine/viewer/studio/detail.rs
+index 5a922e7..d4603a4 100644
+--- a/rac-rs/src/engine/viewer/studio/detail.rs
++++ b/rac-rs/src/engine/viewer/studio/detail.rs
+@@ -345,6 +345,7 @@ pub(super) fn equipment_files(c: &MobyClass) -> Vec<(std::path::PathBuf, u64, bo
+         .lines().filter_map(|s|u64::from_str_radix(s.split_whitespace().next()?,16).ok()).collect());
+     if keys.is_empty(){return none}
+     let id=detail_key::key(c);
++    if let Some(p)=crate::remake::here().and_then(|r|r.file(&format!("detail/{id:016x}.mesh"))) {return vec![(p,id,false)]}
+     if !keys.contains(&id){return none}
+     let choices=equipment_tiers(profile.quality);
+     choices.map(|tier|(root.join(tier).join(format!("{id:016x}.mesh")),id,false)).into()
+diff --git a/rac-rs/src/engine/viewer/studio/trace/chunks.rs b/rac-rs/src/engine/viewer/studio/trace/chunks.rs
+index ae580aa..6ecafda 100644
+--- a/rac-rs/src/engine/viewer/studio/trace/chunks.rs
++++ b/rac-rs/src/engine/viewer/studio/trace/chunks.rs
+@@ -36,6 +36,8 @@ pub(super) struct Chunks {
+     refit:Option<refit::Refit>,
+ 	dev: wgpu::Device, pub(super) spans: Vec<Span>, blocks: Vec<Block>,
+ 	live: usize, errors: u32, local: bool,
++	/// [REMAKE] The pictures since the list was built (log).
++	pub(super) still: u32,
+ }
+ 
+ impl Chunks {
+@@ -46,7 +48,8 @@ impl Chunks {
+         Some(Self { stable, scenery_groups:0, uncommitted: false,
+             #[cfg(feature="scene-winner")] box_mode: None,
+             #[cfg(feature="scene-winner")] subsets: Default::default(),
+-            #[cfg(windows)] refit:refit::Refit::new(dev), dev: dev.clone(), spans: Vec::new(), blocks: Vec::new(), live: 0, errors: 0, local: crate::devtune::f32("studio_chunks",0.)>=3. })
++            #[cfg(windows)] refit:refit::Refit::new(dev), dev: dev.clone(), spans: Vec::new(), blocks: Vec::new(), live: 0, errors: 0, local: crate::devtune::f32("studio_chunks",0.)>=3.,
++            still: 0 })
+ 	}
+ 	#[cfg(not(feature="scene-winner"))]
+ 	pub(super) fn begin(&mut self) { self.spans.clear(); }
+@@ -104,6 +107,7 @@ fn extend_write(queue: &GatedQueue, buffer: &wgpu::Buffer, data: &[u8],
+ impl Trace {
+ 	pub(super) fn record_chunks(&mut self, queue: &GatedQueue, enc: &mut wgpu::CommandEncoder, staged: Option<(u64,u64)>) {
+ 		let c = self.chunks.as_mut().unwrap();
++		c.still += 1;
+ 		let count = c.spans.len();
+ 		let errors = crate::viewer::gpu_errors::count();
+ 		let retry = c.errors != errors || (c.uncommitted && staged.is_none());
+@@ -236,6 +240,7 @@ impl Trace {
+                 queue.sync().submit([prior,native,tail.finish()]);
+             }
+ 			c.live = count;
++			c.still = 0;
+ 			// Retain the BLAS allocation across visibility changes, but
+             // invalidate its shared-buffer ranges before it can return.
+             for b in &mut c.blocks[count..] { b.span=Span::default(); }
+diff --git a/rac-rs/src/engine/viewer/studio/trace/moved.rs b/rac-rs/src/engine/viewer/studio/trace/moved.rs
+index d53c229..8e05fa6 100644
+--- a/rac-rs/src/engine/viewer/studio/trace/moved.rs
++++ b/rac-rs/src/engine/viewer/studio/trace/moved.rs
+@@ -4,7 +4,6 @@
+ use super::{Trace,kept::{self,Piece},build,geometry,read_room,size,Geometry,Use};
+ use crate::viewer::gpu::coverage::{Cell,Guest};
+ use std::sync::Arc;
+-use wgpu::util::DeviceExt;
+ 
+ mod beside;
+ mod search;
+@@ -13,13 +12,22 @@ use super::super::winner::{Scenery, primary::Regions};
+ 
+ struct Cut {soup:Vec<u8>,parts:Vec<Piece>,primary:Option<Regions>}
+ /// The new room on the card. Its copy and its memory took 70 to 130 ms on a laptop, so the job makes them, not the window.
+-struct Room {input:wgpu::Buffer,sz:Geometry,blas:wgpu::Blas}
+-fn room_of(d:&wgpu::Device,soup:&[u8])->Room {
+-    let input=d.create_buffer_init(&wgpu::util::BufferInitDescriptor{label:Some("static triangle soup"),contents:soup,usage:Use::BLAS_INPUT});
++struct Room {input:wgpu::Buffer,upload:wgpu::Buffer,sz:Geometry,blas:wgpu::Blas}
++/// [REMAKE] None = the card has no memory left for it, and the room before stays. `create_buffer_init` must not be used here: when the memory of an upload fails, wgpu gives up
++/// the whole device, and the game ends. So the way up is a buffer like any other, and what fails is caught.
++fn room_of(d:&wgpu::Device,soup:&[u8])->Option<Room> {
++    use crate::viewer::pipe_guard::optional;
+     let sz=size(soup.len()/36*3,None);
+-    let blas=geometry(d,false,sz.clone());
+-    Room{input,sz,blas}
++    let blas=optional(d,"ray tracing room",||geometry(d,false,sz.clone()))?;
++    blas.handle()?;
++    let corners=|usage,mapped_at_creation|optional(d,"ray tracing room (corners)",||d.create_buffer(&wgpu::BufferDescriptor{label:Some("static triangle soup"),size:soup.len() as u64,usage,mapped_at_creation}));
++    let input=corners(Use::BLAS_INPUT|Use::COPY_DST,false)?;
++    let upload=corners(Use::MAP_WRITE|Use::COPY_SRC,true)?;
++    upload.get_mapped_range_mut(..).ok()?.copy_from_slice(soup);
++    upload.unmap();
++    Some(Room{input,upload,sz,blas})
+ }
++const SHORT:&str="studio: too little memory on the card for another ray tracing room, the one before stays";
+ /// RAC_TUNE room_aside=0: the window makes the room (the old way).
+ fn aside()->bool {crate::devtune::f32("room_aside",1.)>0.5}
+ #[derive(Default)]
+@@ -33,6 +41,10 @@ pub(super) struct Moved {
+     /// Counts the sets of `parts`.
+     era:u32,
+     guests:Vec<Guest>,
++    /// [REMAKE] The number of the picture.
++    turn:u32,
++    /// [REMAKE] A job that waits for memory sees by it that its level is gone.
++    alive:Arc<()>,
+ }
+ impl Moved {
+     pub(super) fn of(path:Option<(usize,std::path::PathBuf)>)->Self {Self{path,..Self::default()}}
+@@ -91,17 +103,29 @@ impl Trace {
+         }
+     }
+     /// Once a frame, before `record`: `guests` = the ties the game has elsewhere.
+-    pub(in crate::viewer) fn follow_moved(&mut self,d:&wgpu::Device,enc:&mut wgpu::CommandEncoder,guests:Vec<Guest>) {
++    pub(in crate::viewer) fn follow_moved(&mut self,d:&wgpu::Device,enc:&mut wgpu::CommandEncoder,mut guests:Vec<Guest>) {
++        // [REMAKE] Tests: RAC_TUNE room_churn=N = another room every N pictures.
++        self.moved.turn+=1;
++        let churn=crate::devtune::f32("room_churn",0.) as u32;
++        if churn>0 && self.moved.turn/churn%2==1 {guests.pop();}
+         let key:Vec<usize>=guests.iter().map(|g|g.tie).collect();
+-        if let Some((made,result))=ready::Job::take(&mut self.moved.job) {
++        // [REMAKE] Putting it in takes a little more memory. While a scene comes in on a card that is nearly full, the finished room waits.
++        let wait=self.moved.job.is_some() && crate::vram_stores::changing() && crate::vram::short(60_000_000);
++        if !wait && let Some((made,result))=ready::Job::take(&mut self.moved.job) {
+             self.moved.out=made;
+             if let Some((cut,room))=result {
+                 let _publish=crate::viewer::profile::span("room_publish");
+-                let Room{input,sz,blas:room}=room.unwrap_or_else(||room_of(d,&cut.soup));
++                let Some(Room{input,upload,sz,blas:room})=room.or_else(||room_of(d,&cut.soup)) else {
++                    eprintln!("{SHORT}");
++                    self.moved.guests=guests;
++                    return;
++                };
++                enc.copy_buffer_to_buffer(&upload,0,&input,0,input.size());
+                 {
+                     let _build=crate::viewer::profile::span("room_build");
+                     self.top[0]=Some(wgpu::TlasInstance::new(&room,super::IDENTITY,0,1));
+                     enc.build_acceleration_structures([&build(&room,&sz,&input,None)],[&self.top]);
++                    // The card may still draw with the one before: vendor/wgpu-core/README_RAC_RS.txt
+                     self._room=room;
+                 }
+                 if let Some(Scenery::Query(current)) = &mut self.scenery { *current = cut.primary; }
+@@ -114,7 +138,8 @@ impl Trace {
+                     eprintln!("{}",format!("studio: ray tracing room without {} moved or hidden objects, triangles {pairs:?}",self.moved.out.len()));
+                 } else {
+                     let triangles:usize=self.moved.parts.iter().map(|p|p.faces.len()).sum();
+-                    eprintln!("studio: ray tracing room without {} moved or hidden objects, {triangles} triangles", self.moved.out.len());
++                    let still=self.chunks.as_ref().map_or(0,|c|c.still);
++                    eprintln!("studio: ray tracing room without {} moved or hidden objects, {triangles} triangles, {still} pictures since the last list", self.moved.out.len());
+                 }
+             }
+         }
+@@ -125,13 +150,23 @@ impl Trace {
+                 _ => None,
+             };
+             let _start=crate::viewer::profile::span("room_start");
++            // [REMAKE] The new room lies beside the old one, its corners twice (on the way up and on the card): 150 bytes a triangle.
++            let (need,alive)=(self.hits.size()/16*150,Arc::downgrade(&self.moved.alive));
+             if let Ok(job)=ready::Job::spawn(move||{
+                 let mut room=read_room(&d,&path)?.0;
+                 crate::viewer::own_shape::room(level,&mut room);
+                 super::far_rocks::cut(level,&mut room);
+                 let mut cut=cut(room,&wanted);
+                 cut.primary = marked.and_then(|m| m.rebuild(&cut.soup));
+-                let made=aside().then(||room_of(&d,&cut.soup));
++                if !crate::vram::wait_for(need,20,||alive.strong_count()>0) {
++                    eprintln!("{SHORT}");
++                    return None;
++                }
++                let made=if aside() {
++                    let room=room_of(&d,&cut.soup);
++                    if room.is_none() {eprintln!("{SHORT}");return None;}
++                    room
++                } else {None};
+                 if made.is_some() {cut.soup=Vec::new();}
+                 Some((cut,made))
+             }) {
+diff --git a/rac-rs/src/engine/viewer/studio/winner.rs b/rac-rs/src/engine/viewer/studio/winner.rs
+index c976282..8d918ac 100644
+--- a/rac-rs/src/engine/viewer/studio/winner.rs
++++ b/rac-rs/src/engine/viewer/studio/winner.rs
+@@ -448,6 +448,8 @@ fn input_inner(d:&Device,p:&super::Preset,crc:Option<u32>,terrain:usize,early:Op
+         if let Some(extra)=packet::pieces(d,&supplement,&mut geometry){
+             if supplement.join("cliff.flag").is_file(){cliffs=extra;}
+         } else {
++            // [REMAKE] Without its new parts the map would have holes. No renderer = missing files (`missing`): an installed game says so and ends.
++            if crate::remake::on(p.level).is_some() {eprintln!("remake: the new parts in {} cannot be used",supplement.display());return None;}
+             eprintln!("winner: skipped invalid optional supplement in {}",supplement.display());
+         }
+     }
+@@ -523,7 +525,9 @@ fn choose(d:&Device,level:usize,input:&backend::SceneInputs,sea:usize,shared:[bo
+         +sea+r("surfaces.bin")+if shared[0] {0} else {r("irradiance.bin")}+if shared[1] {0} else {r("plates.bin")};
+     let _=crate::viewer::gpu_lost::poll(&d, wgpu::PollType::wait_indefinitely());
+     let wanted=crate::vram::wanted();
+-    let reserve=crate::vram::reserve(d);
++    // [REMAKE] The room of the remake is large: when an object in it moves, the old and the new one lie side by side for a moment, with what the build takes about
++    // 0.4 GB. An 8 GB card ran short of it in play, and the map was loaded again (15 s). A quick save that comes in at that moment needs as much once more.
++    let reserve=crate::vram::reserve(d)+if least==0 && crate::remake::on(level).is_some() {900_000_000} else {0};
+     let Some(mut m)=crate::vram::now() else {return least.max(wanted.unwrap_or(0));};
+     // [062 TRAVEL] Made before the scene is on the card (studio_ahead.rs): a scene takes about 0.6 GB.
+     let room=banks(least)+rest+reserve+(1<<30)<=m.budget.saturating_sub(m.used) as usize;
+diff --git a/rac-rs/src/engine/viewer/studio/winner/page_pics.rs b/rac-rs/src/engine/viewer/studio/winner/page_pics.rs
+index 5060012..e3f6692 100644
+--- a/rac-rs/src/engine/viewer/studio/winner/page_pics.rs
++++ b/rac-rs/src/engine/viewer/studio/winner/page_pics.rs
+@@ -179,7 +179,8 @@ fn wanted(dir:&Path)->Vec<(String,PathBuf)> {
+         if all.is_empty() {all=super::page_pack::alone(&f);}
+         out.extend(all.into_iter().filter(|(n,_)|!super::page_relief::partner(n)));
+     }
+-    out.sort();
++    // [REMAKE] By name only, which keeps the order of the folders: with the whole path the folder's name decided whose picture of a name came last.
++    out.sort_by(|a,b|a.0.cmp(&b.0));
+     out
+ }
+ /// Is there a picture of this name, as a PNG or in a pack without PNGs?
+diff --git a/rac-rs/src/engine/viewer/studio/winner/startup.rs b/rac-rs/src/engine/viewer/studio/winner/startup.rs
+index 991d25b..218bade 100644
+--- a/rac-rs/src/engine/viewer/studio/winner/startup.rs
++++ b/rac-rs/src/engine/viewer/studio/winner/startup.rs
+@@ -30,6 +30,12 @@ pub(super) fn common(d:&Device) {
+         shader:registry::shader, compute:registry::compute, render:registry::render,
+     });
+     programs::liquid(crate::viewer::liquid::source());
++    if let Some((r,steps))=crate::remake::get().and_then(|r|Some((r,r.light()?))) {
++        match u8::try_from(r.map()).map_err(|_|"no such map").and_then(|m|backend::remake::set(m,&steps)) {
++            Ok(n)=>eprintln!("remake: {n} light steps"),
++            Err(e)=>eprintln!("remake: {e}, the makers' light stays"),
++        }
++    }
+     programs::common(d);
+     if std::env::var("RAC_CAST_MAP").is_ok_and(|s|matches!(s.as_str(),"1"|"2")) {
+         trace::shadow_map::boot(d);
+diff --git a/rac-rs/src/engine/vram.rs b/rac-rs/src/engine/vram.rs
+index c90a56e..ba33338 100644
+--- a/rac-rs/src/engine/vram.rs
++++ b/rac-rs/src/engine/vram.rs
+@@ -191,6 +191,23 @@ pub fn take_shrink(steps: u32) -> bool {
+ 	true
+ }
+ 
++/// [REMAKE] A helper thread waits here until the card has `bytes` to spare and no scene is coming in, `seconds` at most and only while `wanted` says so.
++/// False = no room. An upload that finds no memory gives the whole card up (wgpu 30.0.1), so it is asked before. A card that does not say: as before.
++pub fn wait_for(bytes: u64, seconds: u32, wanted: impl Fn() -> bool) -> bool {
++	let card = adapter();
++	for _ in 0..seconds * 5 {
++		if !wanted() { return false; }
++		let Some(c) = card.as_ref().and_then(query).map(cut) else { return true };
++		if !crate::vram_stores::changing() && c.budget.saturating_sub(c.used) >= bytes + LOW { return true; }
++		std::thread::sleep(std::time::Duration::from_millis(200));
++	}
++	false
++}
++/// [REMAKE] Whether less is free than `bytes` and what `watch` holds back. A card that does not say it counts as free.
++pub fn short(bytes: u64) -> bool {
++	now().is_some_and(|c| c.budget.saturating_sub(c.used) < bytes + LOW)
++}
++
+ fn watch() {
+ 	static ONCE: std::sync::Once = std::sync::Once::new();
+ 	ONCE.call_once(|| {
+diff --git a/rac-rs/src/rac3/build_info.rs b/rac-rs/src/rac3/build_info.rs
+index 6e7394d..0a6eda2 100644
+--- a/rac-rs/src/rac3/build_info.rs
++++ b/rac-rs/src/rac3/build_info.rs
+@@ -1,6 +1,8 @@
+ //! [PC] [b28 P7] The build number (R&C1's version in the window title, its first log line).
+ 
+ pub const BUILD: u32 = 172;
++/// [REMAKE] This program is a changed version of RAC-RS 3 v0.6.4 (2026-12-29); its window and its log say so.
++pub const REMAKE: &str = "Starship Phoenix remake 1.0";
+ 
+ /// [P84 INSTALL] The public exe's title: the game's name and the version of the installed `VERSION` file, none of our own words.
+ fn public(version: Option<&str>) -> String {
+@@ -13,14 +15,15 @@ fn public(version: Option<&str>) -> String {
+ /// The window title for `base` ("Ratchet & Clank 3 (RAC-RS ...)"): the build number after the closing bracket.
+ pub fn titled(base: &str) -> String {
+ 	if cfg!(feature = "split") {
+-		return public(rac_engine::install_root().ok().and_then(|r| std::fs::read_to_string(r.join("VERSION")).ok()).as_deref());
++		let t = public(rac_engine::install_root().ok().and_then(|r| std::fs::read_to_string(r.join("VERSION")).ok()).as_deref());
++		return if rac_engine::remake::get().is_some() { format!("{t} - {REMAKE}") } else { t };
+ 	}
+ 	format!("{base} build {BUILD} | RAC-Pack | Phoenix P91")
+ }
+ 
+ /// The first log line of a run.
+ pub fn log_line() -> String {
+-	format!("rac3-play: Ratchet & Clank 3 (RAC-RS) build {BUILD} | RAC-Pack | Phoenix P91")
++	format!("rac3-play: Ratchet & Clank 3 (RAC-RS) build {BUILD} | RAC-Pack | Phoenix P91 | changed program: {REMAKE}, 2026-12-29")
+ }
+ 
+ #[cfg(test)]
+diff --git a/rac-rs/src/rac3/crater_coll.rs b/rac-rs/src/rac3/crater_coll.rs
+index 62c4445..52b9492 100644
+--- a/rac-rs/src/rac3/crater_coll.rs
++++ b/rac-rs/src/rac3/crater_coll.rs
+@@ -78,6 +78,9 @@ struct St {
+ 	/// [b20 F1, review 19 B m1] Craters handed to the driver wait for a res (the level key they were made on); cleared once a table
+ 	/// exists, on a level change or while the collision is off.
+ 	waiting: Option<u32>,
++	/// [REMAKE] The level key of the last field, and the fields since the map of the walkable room was left.
++	last: Option<u32>,
++	left: u32,
+ }
+ 
+ /// [b20 F1, review 19 B m1] Whether this field needs the res address (and so may scan for the segment test): only while craters
+@@ -119,15 +122,40 @@ fn res_of(st: &mut St, ram: &[u8], key: u32) -> Option<u32> {
+ 	(tree == cr::REGION || (tree >= cr::END && cr::tree_reads(ram, tree))).then_some(res)
+ }
+ 
++/// [REMAKE] The spare memory holds the walkable room of a remake on its map (the room's mark says so) and the craters everywhere else. What the
++/// other one left there goes: crater data when the map is entered, the room three seconds after it was left (the old level is gone then). A quick
++/// save can carry the room of another version: its tree is in use and our mark is missing. The disc's own tree goes back first.
++fn hand_over(st: &mut St, ram: &mut [u8], key: u32) {
++	const LEFT: u32 = 150;
++	let Some((r, (at, mark))) = rac_engine::remake::get().and_then(|r| Some((r, r.room?))) else { return };
++	let entered = st.last.replace(key) != Some(key);
++	let there = rd32(ram, at) == Some(mark);
++	let home = r.map() as u32 == key;
++	st.left = if there && !home { st.left + 1 } else { 0 };
++	let spare = cr::TABLE..cr::END;
++	let other = r.tree.filter(|&(at, tree)| home && !there && rd32(ram, at).is_some_and(|t| spare.contains(&t)) && cr::tree_reads(ram, tree));
++	if let Some((at, tree)) = other && let Some(w) = ram.get_mut(at as usize..at as usize + 4) {
++		w.copy_from_slice(&tree.to_le_bytes());
++		eprintln!("rac3 crater coll: level {key}: a save with another walkable room, the disc's own ground is back");
++	}
++	if (home && entered && !there) || other.is_some() || st.left > LEFT {
++		st.left = 0;
++		if let Some(m) = ram.get_mut(cr::TABLE as usize..cr::END as usize).filter(|m| m.iter().any(|&b| b != 0)) {
++			m.fill(0);
++			eprintln!("rac3 crater coll: level {key}: the spare memory was cleared for {}", if home { "the walkable room" } else { "the craters" });
++		}
++	}
++}
++
+ /// One game field (game.rs, right before `m.frame()`).
+ pub fn field(ram: &mut [u8], field: u64) {
+ 	let new: Vec<Dent> = ground_src::take_new().into_iter().map(|c| Dent { at: c.at, r: c.r, d: c.d }).collect();
+ 	let tune = ground_tune::get();
+-	let active = tune.crater_coll_active(snow_option::level());
+ 	let Ok(mut g) = ST.lock() else { return };
+ 	let st = g.get_or_insert_with(St::default);
+ 	// Off: the driver still runs (it restores a table a quick save carried).
+ 	let key = rd32(ram, LEVEL).unwrap_or(u32::MAX);
++	let active = tune.crater_coll_active(snow_option::level()) && !rac_engine::remake::no_craters(key);
+ 	let table = cr::Table::read(ram).is_some();
+ 	if !active || table || st.waiting.is_some_and(|k| k != key) {
+ 		st.waiting = None;
+@@ -139,6 +167,7 @@ pub fn field(ram: &mut [u8], field: u64) {
+ 	let fields_per_s = 1.0 / rac_engine::field::field_dt().max(1e-3);
+ 	let k = Facts { active, key, res, hero: crate::ground::hero(), fields_per_s, settle_s: tune.crater_settle_s as f32 };
+ 	let mut out = st.drv.field(ram, &k, new, profile);
++	hand_over(st, ram, key);
+ 	match st.pic.show(key, &mut out) {
+ 		Show::Same => {}
+ 		Show::Clear => ground_src::clear_live(),
+diff --git a/rac-rs/src/rac3/game.rs b/rac-rs/src/rac3/game.rs
+index dc9e3f8..2829610 100644
+--- a/rac-rs/src/rac3/game.rs
++++ b/rac-rs/src/rac3/game.rs
+@@ -105,7 +105,13 @@ pub(crate) fn scripted_input() -> Result<(crate::feed::Feed, Option<crate::kbm_f
+ }
+ 
+ fn start(r: &Run) -> Option<(Machine, std::sync::mpsc::Receiver<Job>)> {
+-	boot(&r.iso, &r.card, r.state.as_deref()).map_err(|e| eprintln!("rac3-play: boot: {e}")).ok()
++	boot(&r.iso, &r.card, r.state.as_deref()).map_err(|e| {
++		eprintln!("rac3-play: boot: {e}");
++		// [REMAKE] A copy that is started without the launcher says itself what is missing.
++		if rac_engine::remake::get().is_some() {
++			rac_engine::install_data::tell(&format!("The game cannot start. Is your disc image (Europe, SCES-52456) still in its place?\n\n{e}"));
++		}
++	}).ok()
+ }
+ 
+ pub(crate) struct Controls {
+diff --git a/rac-rs/src/rac3/host.rs b/rac-rs/src/rac3/host.rs
+index 580de10..676cc42 100644
+--- a/rac-rs/src/rac3/host.rs
++++ b/rac-rs/src/rac3/host.rs
+@@ -164,6 +164,7 @@ fn take_world(g: &mut Gpu, shared: &Shared, on: &mut bool, water: &mut crate::wa
+             if let Ok(mut s) = shared.native.lock() { s.scene_ctx = Some(ctx); }
+         } else if let Ok(mut s) = shared.native.lock() { s.scene_ctx = Some(g.ctx()); }
+ 	g.lighting = Some(w.lighting);
++	rac_engine::remake::enter(w.level);
+ 	g.level = w.level; // [b18 S2] the engine asks every Looks fn (sun, world shadows, rays, fog, water) with this; it stayed usize::MAX = sunless everywhere
+ 	crate::memory_note::want(); // [P88 MEMORY]
+ 	g.studio_select(w.level,&w.textures);
+diff --git a/rac-rs/src/rac3/install_start.rs b/rac-rs/src/rac3/install_start.rs
+index 04c34f5..d488885 100644
+--- a/rac-rs/src/rac3/install_start.rs
++++ b/rac-rs/src/rac3/install_start.rs
+@@ -20,6 +20,7 @@ const ART: [(&str, &str); 7] = [
+ 	("RAC_P5_LOD", "lod"),
+ 	("RAC_STUDIO_LOD_ROOT", "lod_actors"),
+ ];
++const REMAKE: &str = "phoenix";
+ const LOOK: &str = "studio_weather";
+ const PACKETS: &str = "packets/Surfaces/winner19";
+ /// Story maps with a scenery packet.
+@@ -128,6 +129,11 @@ fn plan(data: &Path, o: &HashMap<String, String>, there: &dyn Fn(&str) -> bool)
+ 		}
+ 		at(&mut s, "RAC_STUDIO_RESPONSE", "sheet_tables");
+ 	}
++	// [REMAKE] The remake of a map (engine remake.rs) and its pictures.
++	if rac_engine::remake::whole(&data.join(REMAKE)) {
++		s.push(("RAC_REMAKE".into(), data.join(REMAKE).into_os_string()));
++		s.push(("RAC_PAGES_DIR".into(), data.join(REMAKE).join("pages").into_os_string()));
++	}
+ 	if opt("p30bounds") == "off" {
+ 		tune += ",studio_actor_bound=0,studio_bounds=0";
+ 	}
+@@ -141,6 +147,12 @@ pub fn apply(args: usize) -> Result<(), String> {
+ 		return Ok(());
+ 	}
+ 	let i: Install = install_data::read().inspect_err(|e| install_data::tell(e))?;
++	// [REMAKE] Half a remake does not start.
++	if let Some(name) = rac_engine::remake::damaged(&i.data, &i.data.join(REMAKE)) {
++		let e = format!("Files of the remake are missing or damaged:\n{name}\n\nStart the Setup of the remake again and choose Update.");
++		install_data::tell(&e);
++		return Err(e);
++	}
+ 	let player = i.root.join("player");
+ 	let mut sets: Sets = i.cfg.sets.iter().map(|(k, v)| (k.clone(), v.into())).collect();
+ 	sets.push(("RAC3_ISO".into(), i.iso.clone().into_os_string()));
+diff --git a/rac-rs/src/rac3/lib.rs b/rac-rs/src/rac3/lib.rs
+index a6cf5da..06217c4 100644
+--- a/rac-rs/src/rac3/lib.rs
++++ b/rac-rs/src/rac3/lib.rs
+@@ -435,7 +435,7 @@ fn run(a: args::Args) -> Result<(), String> {
+ 	let player = rac_engine::pcopts::player_dir();
+ 	std::fs::create_dir_all(&player).map_err(|e| format!("{}: {e}", player.display()))?;
+ 	save_guard::lock(&player, child)?; // before the log: the other game writes into it
+-	rac_engine::runlog::start(&player);
++	if rac_engine::runlog::start(&player) { eprintln!("{}", build_info::log_line()); } // [REMAKE] again: the first one came before the log file
+ 	save_guard::start(&args::card_path(&player), child)?;
+ 	install_start::report();
+ 	rac_engine::driver_store::note();
+diff --git a/rac-rs/src/rac3/moby_dbg.rs b/rac-rs/src/rac3/moby_dbg.rs
+index 2b09587..4cd4ac7 100644
+--- a/rac-rs/src/rac3/moby_dbg.rs
++++ b/rac-rs/src/rac3/moby_dbg.rs
+@@ -17,13 +17,14 @@ fn hidden() -> &'static [u16] {
+ 
+ /// Drops the hidden classes from `list` and logs it. Returns the units dropped: the caller keeps those native, else the overlay draws the
+ /// game's own packets of them over the picture.
+-pub fn apply(ram: &[u8], list: &mut Vec<MobyRec>) -> Vec<u32> {
++pub fn apply(level: u32, ram: &[u8], list: &mut Vec<MobyRec>) -> Vec<u32> {
+ 	crate::fx_lights::note_domes(ram, list); // [b19 X] the blast domes for the explosion fire / light
+ 	let (sea, h) = (rac_engine::sea_bodies::away(), hidden());
++	let mine = rac_engine::remake::on(level as usize);
+ 	let mut gone = Vec::new();
+-	if !sea.is_empty() || !h.is_empty() {
++	if !sea.is_empty() || !h.is_empty() || mine.is_some() {
+ 		list.retain(|m| {
+-			let out = am::class_id(ram, m.addr).is_some_and(|i| sea.contains(&u32::from(i)) || h.contains(&i));
++			let out = am::class_id(ram, m.addr).is_some_and(|i| sea.contains(&u32::from(i)) || h.contains(&i) || mine.is_some_and(|r| r.hides(i)));
+ 			if out && !gone.contains(&m.class) { gone.push(m.class); }
+ 			!out
+ 		});
+diff --git a/rac-rs/src/rac3/options.rs b/rac-rs/src/rac3/options.rs
+index 3aa8bae..fa3e154 100644
+--- a/rac-rs/src/rac3/options.rs
++++ b/rac-rs/src/rac3/options.rs
+@@ -240,7 +240,8 @@ pub fn graphics() -> Graphics {
+ /// `fill`); both read `lighting` from the part before. Frame smoothing as before.
+ pub(crate) fn verdict(o: &PcOptions) -> Graphics {
+ 	let r = o.graphics_rows();
+-	let lighting = crate::opt_rows_light::lighting(o);
++	// [REMAKE] The new rooms exist in the Enhanced light alone: Classic would show the old pieces, and nothing where a new room lies.
++	let lighting = if rac_engine::remake::here().is_some() { 1 } else { crate::opt_rows_light::lighting(o) };
+ 	let lit = lighting != 0;
+ 	let shadows_q = o.shadows.map_or(if lit { 3 } else { 0 }, |v| v.min(3));
+ 	let g = Graphics {
+diff --git a/rac-rs/src/rac3/own_places.rs b/rac-rs/src/rac3/own_places.rs
+index 2751675..9eeb7ef 100644
+--- a/rac-rs/src/rac3/own_places.rs
++++ b/rac-rs/src/rac3/own_places.rs
+@@ -50,6 +50,7 @@ fn trial(level: usize) -> Option<&'static [Box3]> {
+ }
+ /// RAC_TUNE film_hull = the ship of maps 3 and 6 alone, on by default, original_shape = the other places and the trial list, on too; both 0 = the new bodies everywhere.
+ pub fn boxes(level: usize) -> Option<&'static [Box3]> {
++	if let Some(p) = rac_engine::remake::on(level).and_then(|r| r.places()) { return Some(p); }
+ 	let all = rac_engine::devtune::f32("original_shape", 1.) > 0.5;
+ 	if let Some(t) = trial(level).filter(|_| all) { return Some(t); }
+ 	if let Some(l) = rule(level).filter(|_| all && level != 28) { return Some(l); }
+diff --git a/rac-rs/src/rac3/scene.rs b/rac-rs/src/rac3/scene.rs
+index 96fec12..7495c71 100644
+--- a/rac-rs/src/rac3/scene.rs
++++ b/rac-rs/src/rac3/scene.rs
+@@ -205,7 +205,7 @@ impl Reader {
+ 		if key.0 == 19 && rac_engine::gfx::graphics().enhanced() {
+ 			crate::detached_light::inherit(ram, &mut list);
+ 		}
+-		let left_out = crate::moby_dbg::apply(ram, &mut list);
++		let left_out = crate::moby_dbg::apply(key.0, ram, &mut list);
+ 		crate::ground::table(t.start);
+ 		let hidden = crate::water_fx::splashes(ram, &mut list); // [PC] the game's splash gives way to the engine's thrown water
+ 		let held_back = crate::weapon_shape::hold(ram, &mut list); // [PC] the weapon's first shape until its big transformation
+diff --git a/rac-rs/src/rac3/tie_gloss.rs b/rac-rs/src/rac3/tie_gloss.rs
+index 025ebc9..c838d89 100644
+--- a/rac-rs/src/rac3/tie_gloss.rs
++++ b/rac-rs/src/rac3/tie_gloss.rs
+@@ -104,7 +104,8 @@ pub(crate) fn runs(l: &Level, ties: &[LitTie], textures: &HashMap<u32, Texture>,
+ 			HashMap::new()
+ 		}
+ 	};
+-	let placed = classes.into_iter().filter(|c| known.contains(&c.0)).zip(ties);
++	let mine = rac_engine::remake::on(l.id as usize);
++	let placed = classes.into_iter().filter(|c| known.contains(&c.0)).zip(ties).filter(|((_, m), _)| !mine.is_some_and(|r| r.is_bare([m[12], m[13], m[14]])));
+ 	let out = gather(placed, &layers, &raw, &chains, textures, (!drawn()).then_some(split));
+ 	eprintln!("rac3: level {}: tie layers: {} classes, {} runs, {} faces", l.id, layers.len(), out.len(), out.iter().filter_map(|r| r.layer.as_ref()).map(|g| g.verts.len() / 3).sum::<usize>());
+ 	out
+diff --git a/rac-rs/src/rac3/veg.rs b/rac-rs/src/rac3/veg.rs
+index 3c150ac..c9e5550 100644
+--- a/rac-rs/src/rac3/veg.rs
++++ b/rac-rs/src/rac3/veg.rs
+@@ -27,7 +27,10 @@ pub fn collision(l: &Level, chunk: Option<&[u8]>) -> Option<Arc<Coll>> {
+ 	match faces {
+ 		Ok(faces) if !faces.is_empty() => {
+ 			eprintln!("rac3: collision: {} triangles", faces.len());
+-			Some(Arc::new(Coll::homed(faces.into_iter().map(|f| (f.v, f.kind, Some(f.cell))), 4.0)))
++			let mut faces: Vec<_> = faces.into_iter().map(|f| (f.v, f.kind, Some(f.cell))).collect();
++			// [REMAKE] The walkable room is only in the game's memory: this copy of the walls gets it too.
++			if let Some(r) = rac_engine::remake::on(l.id).filter(|_| chunk.is_none()) { r.ground(&mut faces); }
++			Some(Arc::new(Coll::homed(faces, 4.0)))
+ 		}
+ 		Ok(_) => None,
+ 		Err(e) => {
