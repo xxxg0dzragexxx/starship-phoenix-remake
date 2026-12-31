@@ -1,4 +1,4 @@
-# Starship Phoenix remake 1.0: what is changed in this program
+# Starship Phoenix remake 2.0.0: what is changed in this program
 
 This is a changed version of RAC-RS 3 v0.6.4 by AsobiCodes (https://github.com/AsobiCodes/rac-rs3).
 Changed by T00Sp00kyFoU, December 2026, with the help of Claude (Anthropic) and GPT Astra (OpenAI).
@@ -18,8 +18,8 @@ The new look is switched on by the file `data/phoenix/remake.txt` and counts on 
 - `rac-rs/src/rac3/{moby_dbg,scene}.rs`: old moving bodies that a new part stands in for are not drawn. `rac3/tie_gloss.rs`: the same for painted reflections.
 - `rac-rs/src/rac3/options.rs`: the remade rooms exist in the Enhanced light only. On this map it stays on when the option Lighting is set to Classic, because Classic would show the old pieces, and nothing where a new room lies.
 - `rac-rs/src/rac3/own_places.rs`: the ship seen from outside, in the film before the landing, stays the disc's own.
-- `rac-rs/src/rac3/crater_coll.rs`: the walkable cargo bay lies in the memory of the crater collision. On this map there are no craters; everywhere else they work as before, and the memory is cleared on the way.
-- `rac-rs/src/rac3/veg.rs`: the port keeps its own copy of the disc's walls, for the camera and for the solid scenery. The cargo bay's floors and walls are put into it from `data/phoenix/ground.txt`. Without this the camera stays behind the old wall when the player comes out of the new door.
+- `rac-rs/src/rac3/crater_coll.rs`: with the new room selected, the walkable cargo bay lies in the memory of the crater collision. On this map there are no craters; everywhere else they work as before, and the memory is cleared on the way.
+- `rac-rs/src/rac3/veg.rs`: the port keeps its own copy of the disc's walls, for the camera and for the solid scenery. With the bay selected, its floors and walls are put into it from `data/phoenix/ground.txt`. Without this the camera stays behind the old wall when the player comes out of the new door.
 
 ## Changed files that count everywhere
 - `rac-rs/src/engine/viewer/studio/winner/page_pics.rs`: when two folders hold a picture of the same name, the folder that comes last counts (before, the folder's name decided).
@@ -33,4 +33,29 @@ The new look is switched on by the file `data/phoenix/remake.txt` and counts on 
 `data/phoenix/pages/03/pages/pages.pack` is not exactly what `rac3-play.exe --page-packs` makes. Our pictures use the roughness as a code: up to .06 is a lamp, about .5 is bare metal, above that is paint. The port makes the smaller picture sizes rougher where bumps vanish, so at a distance lamps would turn dark and metal into paint. In this pack the smaller sizes keep the code of their full size.
 
 How it is built: see BUILD.txt. The installer's source is in the folder `phoenix-setup/source` and is built with the same tools (`cargo build --release`).
-`packer TREE ORIGINALS OUT --version TEXT --settings phoenix-setup/settings.json` makes `phoenix.pack`: files that build on a file of the game go in as a difference only, everything else must be our own work.
+`packer TREE ORIGINALS OUT --version TEXT --settings phoenix-setup/settings.json --existing EXISTING_TREE` makes `phoenix.pack`: files that build on a file of the game go in as a difference only, everything else must be our own work.
+
+
+## Changes for 2.0.0
+
+The ship uses the colours of the 2004 game. The lamps in each room still
+light the ship. The new light table keeps the moving body tag read in
+fade_sun independent of the material pages.
+
+In rac-rs/src/engine/viewer/studio/winner, crowd.rs and policy.rs keep
+the original moving pictures for parts that still use them. The new ship
+parts use their own materials. In the same folder packet.rs and
+page_relief.rs raise the limit for relief maps on this ship to 128.
+
+The game title and both ship mods show 2.0.0. The base game remains
+RAC-RS 3 v0.6.4. Setup now suggests a separate folder and shortcut for
+version 2. Its settings are in phoenix-setup/settings.json.
+
+## Room selection
+
+Pass the full tree first and the existing rooms tree last. Setup and packer
+use PHXPK002. A shared entry has a null rooms field. Other entries belong
+to all or existing. Setup checks both sets of paths before selecting one.
+The same player runs both. The existing rooms copy has no ground file,
+room script or override for crater collision. In rac3/states.rs the player
+refuses quick saves that need the missing floor, before resuming the game.

@@ -130,11 +130,11 @@ return vec4f(sky*(.55+.45*ao)+3.104*a.xyz*a.xyz*max(return vec4f(mix(vec3f(dot(s
 fn ambient(p:vec3f,n:vec3f)->vec4f{fn calm(c:vec3f)->vec3f{return mix(dot(c,vec3f(.2126,.7152,.0722))*vec3f(1.02,1.,.98),c,.14);}
 fn ambient(p:vec3f,n:vec3f)->vec4f{
 ? 69 121
-+1.12*3.104*calm(a.xyz*a.xyz)*max(vec3f(.09),1.+1.68*first.xyz),ao);}+select(1.12*3.104*calm(a.xyz*a.xyz),.40*3.476*tone(a.xyz*a.xyz),room[1037].w>.5)*max(vec3f(.09),1.+1.68*first.xyz),ao);}
++1.12*3.104*calm(a.xyz*a.xyz)*max(vec3f(.09),1.+1.68*first.xyz),ao);}+select(1.12*3.104*calm(a.xyz*a.xyz),1.0*3.476*tone(a.xyz*a.xyz),room[1037].w>.5)*max(vec3f(.09),1.+1.68*first.xyz),ao);}
 ? 49 93
-select(2.252*a*a,3.104*calm(a*a),room[1026].w<0.)select(2.252*a*a,select(3.104*calm(a*a),.40*3.476*tone(a*a),room[1037].w>.5),room[1026].w<0.)
-? 35 118
-fn ambient(p:vec3f,n:vec3f)->vec4f{fn tone(c:vec3f)->vec3f{return mix(vec3f(dot(c,vec3f(.2126,.7152,.0722))),c,.60);}
+select(2.252*a*a,3.104*calm(a*a),room[1026].w<0.)select(2.252*a*a,select(3.104*calm(a*a),1.0*3.476*tone(a*a),room[1037].w>.5),room[1026].w<0.)
+? 35 152
+fn ambient(p:vec3f,n:vec3f)->vec4f{fn tone(c:vec3f)->vec3f{let l=dot(c,vec3f(.2126,.7152,.0722));return mix(vec3f(l),c,.60)*(1.+0.*exp(-l*3.476/.03));}
 fn ambient(p:vec3f,n:vec3f)->vec4f{
 ? 30 65
   let bits=bitcast<u32>(rf.w);  if(room[1026].w<0.){amount*=0.;}
@@ -143,6 +143,15 @@ fn ambient(p:vec3f,n:vec3f)->vec4f{
   power*=decay;
  }
  let rf=cam.mk[3];  power*=decay;
+ }
+ if(room[1026].w<0.){acc=calm(acc)*.10;}
+ let rf=cam.mk[3];
+? 40 81
+  power*=decay;
+ }
+ }
+ let rf=cam.mk[3];  power*=decay;
+ }
  }
  if(room[1026].w<0.){acc=calm(acc)*.10;}
  let rf=cam.mk[3];
@@ -188,6 +197,26 @@ rays+=1;let wRay=c+b.xyz*mix(t,ts,clamp(lobe*.1,0.,.79));
    rayQueryInitialize(&rq,world,RayDesc(5u,1u,.025,max(.03,length(wRay)-select(max(.11,b.w),.11,cam.space[5].y>1.5||(cam.space[5].y>.5&&face.w!=0.&&aim<.1))),pos+n*.024,normalize(wRay)));rayQueryProceed(&rq);
    if(!openLamps && rayQueryGetCommittedIntersection(&rq).kind!=0u){open=0.;attenuation=mix(1.,.055,smoothstep(.025,.065,rating));}rays+=1;var wRay=c+b.xyz*mix(t,ts,clamp(lobe*.1,0.,.79));
    if(!writing){
+   var rq:ray_query;let wide=seed>=0. && legacy;let shots=select(1u,select(1u,2u,rating>.05),wide);var shut=0.;
+   let side=normalize(cross(l,select(vec3f(0.,0.,1.),vec3f(1.,0.,0.),abs(l.z)>.8)));let over=cross(l,side);let aimAt=mix(t,ts,clamp(lobe*.1,0.,.79));
+   for(var shot=0u;shot<shots;shot++){
+    if(wide){
+     var chance=bitcast<u32>(seed+1.)^(u32(cam.now.w*997.)*1664525u+u32(rays)*2654435769u+shot*40503u);
+     chance=chance*747796405u+2891336453u;chance=((chance>>((chance>>28u)+4u))^chance)*277803737u;chance=(chance>>22u)^chance;
+     let dice=vec2f((f32(chance&65535u)/65536.+f32(shot))/f32(shots),f32(chance>>16u)/65536.);let turn=6.283185*dice.y;
+     wRay=c+b.xyz*clamp(aimAt+.60*(2.*dice.x-1.),-1.,1.)+(side*cos(turn)+over*sin(turn))*(sqrt(fract(dice.x*5.13+dice.y*3.7))*.60*min(b.w,.8));
+    }
+    rayQueryInitialize(&rq,world,RayDesc(5u,1u,.025,max(.03,length(wRay)-select(max(.11,b.w),.11,cam.space[5].y>1.5||(cam.space[5].y>.5&&face.w!=0.&&aim<.1))),pos+n*.024,normalize(wRay)));rayQueryProceed(&rq);
+    if(!openLamps && rayQueryGetCommittedIntersection(&rq).kind!=0u){shut+=1./f32(shots);}
+   }
+   if(shut>0.){open=1.-shut;attenuation=mix(1.,mix(1.,.055,shut),smoothstep(.025,.065,rating));}
+? 438 1295
+rays+=1;let wRay=c+b.xyz*mix(t,ts,clamp(lobe*.1,0.,.79));
+   if(!openLamps){
+   var rq:ray_query;
+   rayQueryInitialize(&rq,world,RayDesc(5u,1u,.025,max(.03,length(wRay)-select(max(.11,b.w),.11,cam.space[5].y>1.5||(cam.space[5].y>.5&&face.w!=0.&&aim<.1))),pos+n*.024,normalize(wRay)));rayQueryProceed(&rq);
+   if(!openLamps && rayQueryGetCommittedIntersection(&rq).kind!=0u){open=0.;attenuation=mix(1.,.055,smoothstep(.025,.065,rating));}rays+=1;var wRay=c+b.xyz*mix(t,ts,clamp(lobe*.1,0.,.79));
+   if(!openLamps){
    var rq:ray_query;let wide=seed>=0. && legacy;let shots=select(1u,select(1u,2u,rating>.05),wide);var shut=0.;
    let side=normalize(cross(l,select(vec3f(0.,0.,1.),vec3f(1.,0.,0.),abs(l.z)>.8)));let over=cross(l,side);let aimAt=mix(t,ts,clamp(lobe*.1,0.,.79));
    for(var shot=0u;shot<shots;shot++){
@@ -247,7 +276,7 @@ let pageCode=pageTicket(slot);let pageOwn=let pageCode=select(pageTicket(slot),v
  if(pageOwn){let r=pageRelief(p,z,d,g,slot,uv,v,n,pageCode); var laidPaint=vec3f(0.);if(laidOn){let r=laidLook(laidCode,p,d,z,n,v);laidPaint=r.rgb;n=r.n;cavity=r.cavity;pageRough=r.rough;}else if(pageOwn){let r=pageRelief(p,z,d,g,slot,uv,v,n,pageCode);
 ? 84 125
 if(!actors || !tagged(slot,4096u) || (g.w&0x02000000u)==0u){tex=surface(slot,st,g);}if(laidOn){tex=vec4f(laidPaint,2.);}else if(!actors || !tagged(slot,4096u) || (g.w&0x02000000u)==0u){tex=surface(slot,st,g);}
-? 31 6377
+? 31 6567
 fn pageTicket(slot:u32)->vec3f{struct Laid{rgb:vec3f,n:vec3f,rough:f32,cavity:f32}
 struct LaidTap{c:vec3f,r:vec4f}
 fn laidSheet(slot:u32,actors:bool)->vec4f{if(actors||slot>1023u){return vec4f(0.);}return room[slot];}
@@ -260,7 +289,7 @@ fn laidRead(sheet:u32,uv:vec2f,wide:vec2f,taps:u32,lod:f32)->LaidTap{
  let at=fract(uv);
  return LaidTap(c/f32(taps)*pg.gain.rgb,vec4f(textureSampleLevel(pagePair,linear,at,2*own-2,b).rg,textureSampleLevel(pagePair,linear,at,2*own-1,b).rg));
 }
-fn laidSize(sheet:u32)->f32{switch sheet{case 0u:{return 2.;}case 1u:{return 1.;}case 2u:{return 1.;}case 3u:{return 0.8;}case 4u:{return 0.5;}case 5u:{return 0.6;}case 6u:{return 0.8;}case 7u:{return 1.6;}case 8u:{return 0.6;}case 9u:{return 2.;}case 10u:{return 1.;}case 11u:{return 2.;}case 12u:{return 2.;}case 13u:{return 2.;}case 14u:{return 1.6;}case 15u:{return 2.;}case 16u:{return 2.;}case 17u:{return 2.;}case 18u:{return 2.;}case 19u:{return 1.;}case 20u:{return 1.2;}case 21u:{return 2.;}case 22u:{return 0.9;}case 23u:{return 2.;}case 24u:{return 2.;}case 25u:{return 0.8;}case 26u:{return 2.;}case 27u:{return 1.;}case 28u:{return 1.;}case 29u:{return 1.;}case 30u:{return 1.6;}case 31u:{return 1.2;}case 32u:{return 0.8;}case 33u:{return 0.9;}case 34u:{return 1.2;}case 35u:{return 1.;}case 36u:{return 1.2;}case 37u:{return 2.4;}case 38u:{return 1.;}case 39u:{return 2.;}case 40u:{return 1.6;}case 41u:{return 1.;}case 42u:{return 1.;}case 43u:{return 4.4;}case 44u:{return 4.4;}case 45u:{return 1.2;}case 46u:{return 1.;}case 47u:{return 1.;}case 48u:{return 2.;}case 49u:{return 2.;}case 50u:{return 2.;}case 51u:{return 1.;}case 52u:{return 2.;}case 53u:{return 1.;}case 54u:{return 1.;}default:{return 1.;}}}
+fn laidSize(sheet:u32)->f32{switch sheet{case 0u:{return 2.;}case 1u:{return 1.;}case 2u:{return 1.;}case 3u:{return 0.8;}case 4u:{return 0.5;}case 5u:{return 0.6;}case 6u:{return 0.8;}case 7u:{return 1.6;}case 8u:{return 0.6;}case 9u:{return 2.;}case 10u:{return 1.;}case 11u:{return 2.;}case 12u:{return 2.;}case 13u:{return 2.;}case 14u:{return 1.6;}case 15u:{return 2.;}case 16u:{return 2.;}case 17u:{return 2.;}case 18u:{return 2.;}case 19u:{return 1.;}case 20u:{return 1.2;}case 21u:{return 2.;}case 22u:{return 0.9;}case 23u:{return 2.;}case 24u:{return 2.;}case 25u:{return 0.8;}case 26u:{return 2.;}case 27u:{return 1.;}case 28u:{return 1.;}case 29u:{return 1.;}case 30u:{return 1.6;}case 31u:{return 1.2;}case 32u:{return 0.8;}case 33u:{return 0.9;}case 34u:{return 1.2;}case 35u:{return 1.;}case 36u:{return 1.2;}case 37u:{return 2.4;}case 38u:{return 1.;}case 39u:{return 2.;}case 40u:{return 1.6;}case 41u:{return 1.;}case 42u:{return 1.;}case 43u:{return 4.4;}case 44u:{return 4.4;}case 45u:{return 1.2;}case 46u:{return 1.;}case 47u:{return 1.;}case 48u:{return 2.;}case 49u:{return 2.;}case 50u:{return 2.;}case 51u:{return 1.;}case 52u:{return 2.;}case 53u:{return 1.;}case 54u:{return 1.;}case 55u:{return 2.;}case 56u:{return 2.;}case 57u:{return 2.;}case 58u:{return 2.;}case 59u:{return 2.;}case 60u:{return 2.;}case 61u:{return 2.;}case 62u:{return 2.;}case 63u:{return 0.6;}default:{return 1.;}}}
 fn laidCell(k:u32)->vec4f{switch k{case 1u:{return vec4f(2.6535,1.5,0.5,0.07);}case 2u:{return vec4f(5.307,2.6535,0.5,0.11);}case 3u:{return vec4f(1.32675,0.9,0.5,0.05);}case 4u:{return vec4f(2.6535,2.6535,0.,0.09);}default:{return vec4f(2.6535,1.5,.5,.07);}}}
 fn laidSide(code:vec4f,c:vec3f,n:vec3f,pos:vec3f,dx:vec3f,dy:vec3f)->Laid{
  let number=u32(code.x);let sheet=number%100u-1u;let plates=number/100u;let size=laidSize(sheet);
@@ -425,16 +454,18 @@ textureLoad(gb,kitAt(
 tagged(kitAt(hit,0).w&4095u,128u)tagged(textureLoad(gb,hit,0).w&4095u,128u)
 * 27 36
 let id=kitAt(px,0).w&4095u;let id=textureLoad(gb,px,0).w&4095u;
+* 31 40
+tagged(kitAt(q,0).w&4095u,128u)tagged(textureLoad(gb,q,0).w&4095u,128u)
 * 32 41
 tagged(kitAt(px,0).w&4095u,128u)tagged(textureLoad(gb,px,0).w&4095u,128u)
 * 35 44
 let g=kitAt(p,0);let n=normal(g,d);let g=textureLoad(gb,p,0);let n=normal(g,d);
 * 54 63
 let g=kitAt(p,0);let finish=textureLoad(finishIn,p,0);let g=textureLoad(gb,p,0);let finish=textureLoad(finishIn,p,0);
-1 28 1796
+1 28 2010
 fn tagged(slot:u32,bits:u32)fn kitAt(p:vec2i,l:i32)->vec4u{
  let g=textureLoad(gb,p,l);if((g.w&0x02000000u)==0u||!tagged(g.w&4095u,4096u)||!tagged(g.w&4095u,128u)){return g;}
- var page=0u;switch((g.w>>12u)&8191u){case 1201u:{page=1082u;}case 700u:{page=1083u;}case 4150u:{page=1084u;}case 546u:{page=1085u;}case 523u:{page=1086u;}case 2524u:{page=1087u;}case 2493u:{page=1088u;}case 3037u:{page=1089u;}case 1707u:{page=1090u;}case 3405u:{page=1091u;}case 561u:{page=1092u;}case 730u:{page=1093u;}case 3757u:{page=1094u;}case 4165u:{page=1095u;}case 757u:{page=1096u;}case 3281u:{page=1097u;}case 697u:{page=1098u;}case 3861u:{page=1099u;}case 4157u:{page=1100u;}case 1251u:{page=1101u;}case 2011u:{page=1102u;}case 1049u:{page=1103u;}case 3244u:{page=1104u;}case 3723u:{page=1105u;}case 1023u:{page=1106u;}case 1284u:{page=1107u;}case 3987u:{page=1108u;}case 2446u:{page=1109u;}case 1968u:{page=1110u;}case 698u:{page=1111u;}case 3189u:{page=1112u;}case 1099u:{page=1113u;}case 2714u:{page=1114u;}case 2826u:{page=1115u;}case 2712u:{page=1116u;}case 1990u:{page=1117u;}case 2438u:{page=1118u;}case 4156u:{page=1119u;}case 4172u:{page=1120u;}case 3025u:{page=1121u;}case 909u:{page=1122u;}case 2543u:{page=1123u;}case 4177u:{page=1124u;}case 4127u:{page=1125u;}case 3268u:{page=1126u;}case 3222u:{page=1127u;}case 3755u:{page=1128u;}case 2277u:{page=1129u;}case 3303u:{page=1130u;}case 1973u:{page=1131u;}case 4139u:{page=1132u;}case 2239u:{page=1133u;}case 2227u:{page=1134u;}case 4253u:{page=1135u;}case 719u:{page=1136u;}default:{return g;}}
+ var page=0u;switch((g.w>>12u)&8191u){case 1201u:{page=1082u;}case 700u:{page=1083u;}case 4150u:{page=1084u;}case 546u:{page=1085u;}case 523u:{page=1086u;}case 2524u:{page=1087u;}case 2493u:{page=1088u;}case 3037u:{page=1089u;}case 1707u:{page=1090u;}case 3405u:{page=1091u;}case 561u:{page=1092u;}case 730u:{page=1093u;}case 3757u:{page=1094u;}case 4165u:{page=1095u;}case 757u:{page=1096u;}case 3281u:{page=1097u;}case 697u:{page=1098u;}case 3861u:{page=1099u;}case 4157u:{page=1100u;}case 1251u:{page=1101u;}case 2011u:{page=1102u;}case 1049u:{page=1103u;}case 3244u:{page=1104u;}case 3723u:{page=1105u;}case 1023u:{page=1106u;}case 1284u:{page=1107u;}case 3987u:{page=1108u;}case 2446u:{page=1109u;}case 1968u:{page=1110u;}case 698u:{page=1111u;}case 3189u:{page=1112u;}case 1099u:{page=1113u;}case 2714u:{page=1114u;}case 2826u:{page=1115u;}case 2712u:{page=1116u;}case 1990u:{page=1117u;}case 2438u:{page=1118u;}case 4156u:{page=1119u;}case 4172u:{page=1120u;}case 3025u:{page=1121u;}case 909u:{page=1122u;}case 2543u:{page=1123u;}case 4177u:{page=1124u;}case 4127u:{page=1125u;}case 3268u:{page=1126u;}case 3222u:{page=1127u;}case 3755u:{page=1128u;}case 2277u:{page=1129u;}case 3303u:{page=1130u;}case 1973u:{page=1131u;}case 4139u:{page=1132u;}case 2239u:{page=1133u;}case 2227u:{page=1134u;}case 4253u:{page=1135u;}case 719u:{page=1136u;}case 1229u:{page=1137u;}case 1809u:{page=1138u;}case 3764u:{page=1139u;}case 3280u:{page=1140u;}case 593u:{page=1141u;}case 2113u:{page=1142u;}case 3433u:{page=1143u;}case 681u:{page=1144u;}case 3455u:{page=1145u;}default:{return g;}}
  if(page>=arrayLength(&pages)||abs(pageTicket(page).z-1.1)>.02){return g;}
  return vec4u(pack2x16unorm(fract(unpack2x16unorm(g.x)*2.05-.025)),g.y,(g.z&0xff000000u)|0x00808080u,page|(u32(clamp(f32(g.w>>26u)*.25+9.0356,0.,31.)*256.)<<12u)|(63u<<26u));
 }

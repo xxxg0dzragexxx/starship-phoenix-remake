@@ -115,7 +115,7 @@ fn delta(x:&[u8],src:&[u8],truth:&[u8],e:&mut Entry)->R<Vec<u8>> {
 fn make(path:String,file:&Path,base:&Path,offset:u64,settings:&Settings,pieces:&Pieces)->R<(Entry,Vec<u8>)>{
     if file.metadata().map_err(err)?.len()>LIMIT as u64 {return Err(format!("Split {path} into files below 768 MiB."))}
     let x=fs::read(file).map_err(err)?;
-    let mut e=Entry{path,kind:"whole".into(),size:x.len(),sha256:hash(&x),originals:vec![],offset,
+    let mut e=Entry{rooms:None,path,kind:"whole".into(),size:x.len(),sha256:hash(&x),originals:vec![],offset,
         length:0,codec:"slim".into(),payload_sha256:String::new(),stride:0,bias:0,pieces:vec![]};
     let more=settings.extra_originals.get(&e.path);
     let moved=pieces.get(&e.path);
@@ -154,18 +154,38 @@ fn make(path:String,file:&Path,base:&Path,offset:u64,settings:&Settings,pieces:&
     e.payload_sha256=hash(&z);e.length=z.len();Ok((e,z))
 }
 fn err(e:io::Error)->String{e.to_string()}
-fn write(f:&mut File,tree:&Path,base:&Path,settings:Settings,pieces:&Pieces)->R<()> {
+fn write(f:&mut File,tree:&Path,existing:&Path,base:&Path,settings:Settings,pieces:&Pieces)->R<()> {
     let mut m=Manifest{version:settings.version.clone(),settings,entries:vec![],notice:NOTICE.into()};
     f.write_all(&[0;16]).map_err(err)?;
     let mut at=16;
     println!("kind\tbytes\tpacked\tcodec\tstride\tbias\tpath");
+    let mut other:BTreeMap<_,_>=files(existing)?.into_iter().collect();
     for (path,file) in files(tree)? {
-        let (e,z)=make(path,&file,base,at,&m.settings,pieces)?;
+        let peer=other.remove(&path);
+        if peer.is_none()!=ROOM_FILES.contains(&logical(&path).as_str()){
+            return Err(format!("Wrong room file set for {path}"))
+        }
+        let (mut e,z)=make(path.clone(),&file,base,at,&m.settings,pieces)?;
+        let different=match &peer {
+            None=>true,
+            Some(p)=>p.metadata().map_err(err)?.len()!=e.size as u64 || hash(&fs::read(p).map_err(err)?)!=e.sha256
+        };
+        if different {e.rooms=Some(Rooms::All)}
         f.write_all(&z).map_err(err)?;
         println!("{}\t{}\t{}\t{}\t{}\t{}\t{}",e.kind,e.size,e.length,e.codec,e.stride,e.bias,e.path);
         at+=z.len() as u64;
         m.entries.push(e);
+        drop(z);
+        if let Some(p)=peer.filter(|_|different) {
+            let (mut e,z)=make(path,&p,base,at,&m.settings,pieces)?;
+            e.rooms=Some(Rooms::Existing);
+            f.write_all(&z).map_err(err)?;
+            println!("existing\t{}\t{}\t{}\t{}\t{}\t{}",e.size,e.length,e.codec,e.stride,e.bias,e.path);
+            at+=z.len() as u64;
+            m.entries.push(e);
+        }
     }
+    if !other.is_empty(){return Err("Unexpected extra files in the existing rooms tree.".into())}
     if let Some(p)=pieces.keys().find(|k|!m.entries.iter().any(|e|e.path==**k)){return Err(format!("--pieces names {p}, which is not in TREE."))}
     if !m.validate(at){return Err("Check paths, duplicate names, reserved files, settings and banner.".into())}
     let mut head=MAGIC.to_vec();head.extend(at.to_le_bytes());
@@ -177,13 +197,18 @@ fn write(f:&mut File,tree:&Path,base:&Path,settings:Settings,pieces:&Pieces)->R<
 }
 fn pack()->R<()> {
     let mut a:Vec<_>=env::args_os().collect();
+    if a.len()<8 || a[a.len()-2]!="--existing" {
+        return Err("End the pack command with --existing EXISTING_TREE.".into())
+    }
+    let existing=fs::canonicalize(a.last().unwrap()).map_err(err)?;
+    a.truncate(a.len()-2);
     let mut pieces=Pieces::new();
     if a.len()>=8&&a[a.len()-2]=="--pieces" {
         pieces=serde_json::from_slice(&fs::read(&a[a.len()-1]).map_err(err)?).map_err(|e|e.to_string())?;
         a.truncate(a.len()-2);
     }
     if !(a.len()==6||a.len()==8&&a[6]=="--settings") || a[4]!="--version" {
-        return Err("packer TREE ORIGINALS OUT_DIR --version TEXT [--settings settings.json] [--pieces pieces.json]".into())
+        return Err("packer TREE ORIGINALS OUT_DIR --version TEXT [--settings settings.json] [--pieces pieces.json] --existing EXISTING_TREE".into())
     }
     let mut settings=if a.len()==8 {
         serde_json::from_slice::<Settings>(&fs::read(&a[7]).map_err(err)?).map_err(|e|e.to_string())?
@@ -196,13 +221,13 @@ fn pack()->R<()> {
     let mut ancestor=std::path::absolute(&out).map_err(err)?;
     while !ancestor.exists(){if !ancestor.pop(){return Err("Choose a local output folder.".into())}}
     let dest=key(&fs::canonicalize(ancestor).map_err(err)?.to_string_lossy());
-    if [&tree,&base].iter().any(|p|Path::new(&dest).starts_with(key(&p.to_string_lossy()))) {
+    if [&tree,&existing,&base].iter().any(|p|Path::new(&dest).starts_with(key(&p.to_string_lossy()))) {
         return Err("Choose an output folder outside both inputs.".into())
     }
     fs::create_dir_all(&out).map_err(err)?;
     let tmp=out.join(format!("phoenix-{}.tmp",std::process::id()));
     let mut f=File::create_new(&tmp).map_err(err)?;
-    let result=write(&mut f,&tree,&base,settings,&pieces);
+    let result=write(&mut f,&tree,&existing,&base,settings,&pieces);
     drop(f);
     let result=result.and_then(|_|fs::rename(&tmp,out.join("phoenix.pack")).map_err(err));
     if result.is_err(){let _=fs::remove_file(&tmp);}
@@ -212,4 +237,48 @@ fn main(){
     let t=Instant::now();
     if let Err(e)=pack(){eprintln!("{e}");std::process::exit(1)}
     eprintln!("Packed in {:.2} s.",t.elapsed().as_secs_f64())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_physical_pack_two_byte_exact_restores() {
+        let dir=env::temp_dir().join(format!("phoenix-roundtrip-{}",std::process::id()));
+        fs::create_dir(&dir).unwrap();
+        let (base,all,rooms)=(dir.join("game"),dir.join("all"),dir.join("existing"));
+        let settings=Settings::default_file();
+        let put=|root:&Path,path:&str,data:&[u8]|{
+            let name=root.join(path);
+            fs::create_dir_all(name.parent().unwrap()).unwrap();
+            fs::write(name,data).unwrap();
+        };
+        for path in ROOM_FILES {put(&all,path,b"full only")}
+        for path in ["rac3-play.exe","data/phoenix/light.txt","mods/phoenix-remake/mod.json",settings.banner.as_str()] {
+            for tree in [&all,&rooms]{put(tree,path,b"shared")}
+        }
+        for path in ["data/phoenix/remake.txt","data/phoenix/files.txt","data/maps/03/irradiance.bin",
+            "data/phoenix/pages/03/pages/pages.pack","data/maps/03/room.rt",
+            "data/packets/Surfaces/winner19/03/lights.bin","data/packets/Surfaces/winner19/03/clusters.bin"] {
+            put(&base,path,&[47u8;512]);
+            put(&all,path,&[55u8;512]);
+            put(&rooms,path,&[62u8;512]);
+        }
+        let path=dir.join("phoenix.pack");
+        write(&mut File::create_new(&path).unwrap(),&all,&rooms,&base,settings,&Pieces::new()).unwrap();
+        for (choice,tree) in [(Rooms::All,&all),(Rooms::Existing,&rooms)] {
+            let mut p=Pack::open(&path).unwrap();
+            assert_eq!(p.manifest.entries.len(),21);
+            assert_eq!(p.manifest.entries.iter().filter(|e|e.rooms.is_none()).count(),4);
+            p.manifest.select(choice);
+            assert_eq!(p.manifest.entries.len(),files(tree).unwrap().len());
+            for e in &p.manifest.entries {
+                let bytes=if e.kind=="delta"{fs::read(base.join(&e.path)).unwrap()}else{vec![]};
+                let actual=restore(&mut p.file,e,bytes).unwrap();
+                assert_eq!(actual,fs::read(tree.join(&e.path)).unwrap());
+            }
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
 }

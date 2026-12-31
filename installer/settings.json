@@ -1,6 +1,6 @@
 {
   "name": "Starship Phoenix",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "game_versions": [
     "0.6.4"
   ],
@@ -10,8 +10,8 @@
     "phoenix-room"
   ],
   "reserve_mb": 512,
-  "folder": "RAC-RS 3 - Starship Phoenix",
-  "icon": "Starship Phoenix",
+  "folder": "RAC-RS 3 - Starship Phoenix 2",
+  "icon": "Starship Phoenix 2",
   "banner": "Starship Phoenix/banner.png",
   "texts": {
     "start": "Make a separate copy and keep your original game.",
@@ -23,6 +23,7 @@
     "game": "Original game",
     "copy": "New copy",
     "change": "Change...",
+    "bay": "Add the new cargo bay",
     "shortcut": "Create a desktop shortcut",
     "saves": "Delete my saves of this copy too",
     "install": "Install",
@@ -39,6 +40,7 @@
     "needed": "needed",
     "free": "free",
     "ready_hint": "Setup will check your game before making any changes.",
+    "rooms_hint": "Choose Update to apply this room choice. Your saves and settings stay in the copy.",
     "existing_hint": "Updating keeps your saves, your settings and files you added.",
     "complete_hint": "Use Play to start the game from your new folder.",
     "cancel_confirm": "Cancel setup and undo the changes from this run?",

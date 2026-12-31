@@ -1,4 +1,4 @@
-STARSHIP PHOENIX REMAKE 1.0: LICENCES
+STARSHIP PHOENIX REMAKE 2.0.0: LICENCES
 
 1. The programs rac3-play.exe and Setup.exe
    rac3-play.exe is a changed version of RAC-RS 3 v0.6.4, copyright by AsobiCodes
@@ -7,7 +7,7 @@ STARSHIP PHOENIX REMAKE 1.0: LICENCES
    Both are free software: you can share and change them under the terms of the
    GNU General Public License, version 3 or later (full text below). They come
    without any warranty. The complete source code is in the file
-   "Starship-Phoenix-Remake-1.0-source.zip" at the same place as this download.
+   "Starship-Phoenix-Remake-2.0.0-source.zip" at the same place as this download.
 
 2. The models, pictures and light data
    Copyright 2026 T00Sp00kyFoU. You may share them for free, unchanged and

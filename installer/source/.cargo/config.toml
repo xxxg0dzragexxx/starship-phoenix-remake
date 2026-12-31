@@ -1,4 +1,0 @@
-[source.crates-io]
-replace-with = "local"
-[source.local]
-directory = "../vendor"

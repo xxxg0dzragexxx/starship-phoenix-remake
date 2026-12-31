@@ -269,7 +269,12 @@ fn main(){
     pack.seek(SeekFrom::Start(word(&h[8..]))).unwrap();
     let mut json=vec![];pack.read_to_end(&mut json).unwrap();
     let manifest:Value=serde_json::from_slice(&json[..json.len()-32]).unwrap();
-    let entries=manifest["entries"].as_array().unwrap();
+    assert_eq!(&h[..8],b"PHXPK002");
+    let which=a.get(4).expect("audit GAME TREE PACK DIR all|existing");
+    assert!(matches!(which.as_str(),"all"|"existing"));
+    let chosen:Vec<_>=manifest["entries"].as_array().unwrap().iter()
+        .filter(|e|e["rooms"].is_null()||e["rooms"].as_str()==Some(which.as_str())).cloned().collect();
+    let entries=chosen.as_slice();
     deltas(&game,&mut pack,entries,&dir);
     whole(&game,&tree,entries,&dir);
 }

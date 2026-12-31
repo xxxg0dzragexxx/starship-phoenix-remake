@@ -29,6 +29,7 @@ struct Record{path:String,kind:String,size:u64,time:u64,sha256:String}
 struct Shortcut{name:String,sha256:String}
 #[derive(Serialize,Deserialize)]
 struct Installed{
+    #[serde(default)] rooms:Rooms, // preceding kits always installed the bay
     format:String,version:String,source:PathBuf,data:PathBuf,folder:PathBuf,
     icon:Option<Shortcut>,files:Vec<Record>,
 }
@@ -76,6 +77,12 @@ fn marker(root:&Path)->R<Installed>{
     Ok(m)
 }
 pub fn existing(root:&Path)->bool {root.join(MARK).is_file()&&!redirect(root)&&!redirect(&root.join("phoenix-remake"))}
+pub fn remembered(root:&Path)->Rooms {
+    if existing(root){marker(root).map(|m|m.rooms).unwrap_or_default()}else{Rooms::All}
+}
+fn choose(requested:Option<Rooms>,previous:Option<&Installed>)->Rooms {
+    requested.or_else(||previous.map(|m|m.rooms)).unwrap_or_default()
+}
 fn read_cfg(game:&Path)->R<String>{
     let p=game.join("generated/play.cfg");
     if redirect(&game.join("generated"))||redirect(&p){return Err(FINISH.into())}
@@ -137,15 +144,25 @@ fn active(root:&Path,s:&Settings)->R<Vec<u8>>{
     let switch=|l:&str|note(l).and_then(|n|n.split_once(':').filter(|(_,v)|v.trim()=="off").map(|(k,_)|k.trim().to_owned()))
         .filter(|k|matches!(k.as_str(),"load mods"|"load texture packs"));
     let off:Vec<String>=text.lines().filter_map(switch).collect();
-    let mut lines:Vec<String>=text.lines().filter(|l|switch(l).is_none()&&!note(l).is_some_and(|n|ours(&n))).map(|l|{
+    let with_bay=ours("phoenix-room");
+    let mut lines:Vec<String>=text.lines()
+        .filter(|l|with_bay || !l.trim().eq_ignore_ascii_case("phoenix-room") && note(l).as_deref()!=Some("phoenix-room"))
+        .filter(|l|switch(l).is_none()&&!note(l).is_some_and(|n|ours(&n))).map(|l|{
         // What the switch had kept off stays off, also when it was not marked in the list.
         let script=root.join("mods").join(l.trim()).join("omni-mod.json").is_file();
         let held=off.iter().any(|k|(k=="load mods")==script);
         if held&&note(l).is_none()&&!l.trim().is_empty()&&!ours(l){format!("# {}",l.trim())}else{l.to_owned()}
     }).collect();
     for id in s.mods.iter().rev(){
-        if !lines.iter().any(|l|l.trim()==id){
-            lines.retain(|l|!l.trim().eq_ignore_ascii_case(id));
+        let mut seen=false;
+        lines.retain_mut(|l|{
+            if !l.trim().eq_ignore_ascii_case(id){return true}
+            if seen{return false}
+            seen=true;
+            if l.trim()!=id{*l=id.clone()}
+            true
+        });
+        if !seen{
             let at=lines.iter().position(|l|!l.trim().is_empty()&&!l.trim().starts_with('#')).unwrap_or(lines.len());
             lines.insert(at,id.clone());
         }
@@ -200,6 +217,7 @@ fn folder_of_mod(k:&str)->Option<&str>{k.strip_prefix("mods/")?.split_once('/').
 /// `own`: it comes from the player's previous copy and not from the original.
 struct Item {name:String,src:PathBuf,len:u64,copy:bool,own:bool}
 struct Plan {
+    rooms:Rooms,
     game:PathBuf,data:PathBuf,to:PathBuf,previous:Option<Installed>,links:Vec<Item>,copies:Vec<Item>,
     cfg:Vec<u8>,mods:Vec<u8>,icon:Option<PathBuf>,need:u64,free:u64,
 }
@@ -228,7 +246,9 @@ fn enumerate(dir:&Path,rel:&str,map:&mut BTreeMap<String,Item>,force:bool,skip:&
     Ok(())
 }
 fn inventory(game:&Path,data:&Path,to:&Path,old:Option<&Installed>,manifest:&Manifest,cross:bool,w:&Work)->R<(Vec<Item>,Vec<Item>)>{
-    let skip:HashSet<_>=manifest.entries.iter().map(|e|logical(&e.path)).collect();
+    // Reserve unselected names too, including .rz aliases, when importing game data and old mods.
+    let skip:HashSet<_>=manifest.entries.iter().map(|e|logical(&e.path))
+        .chain(ROOM_FILES.into_iter().map(String::from)).collect();
     let mut map=BTreeMap::new();
     let mut names:HashSet<_>=["omniloader.dll","version","rac3-play.exe","files.txt","release_files.txt","play.cmd","setup.cmd"].into_iter().map(String::from).collect();
     for file in ["files.txt","release_files.txt"] {
@@ -269,6 +289,10 @@ fn inventory(game:&Path,data:&Path,to:&Path,old:Option<&Installed>,manifest:&Man
         let mut mine=BTreeMap::new();
         if present(&dir){enumerate(&dir,"mods",&mut mine,false,&skip,w)?}
         for (k,v) in mine{
+            if matches!(k.as_str(),"mods/settings.json"|"mods/active.txt.bak"){
+                map.insert(k,Item{own:true,copy:true,..v});
+                continue
+            }
             if let Some(r)=known.get(&key(&v.name)){
                 if r.kind=="remake"||r.kind!="own"&&map.contains_key(&k)&&v.src.symlink_metadata().is_ok_and(|m|untouched(&v.src,&m,r)){continue}
             }
@@ -335,7 +359,7 @@ fn alike(a:&Path,b:&Path)->bool{
 }
 /// Brings the player's own files from the previous copy into the new one. Whatever would replace a file there
 /// goes into a folder of its own. Gives that folder and the number of files that could not be moved.
-fn settle(from:&Path,list:&[PathBuf],to:&Path)->(Option<PathBuf>,usize){
+fn settle(from:&Path,list:&[PathBuf],to:&Path,rooms:Rooms)->(Option<PathBuf>,usize){
     // Nothing goes through a folder that leads out of the copy.
     let clear=|dst:&Path|dst.ancestors().skip(1).take_while(|p|p.starts_with(to)).all(|p|!redirect(p));
     let place=|src:&Path,dst:&Path|clear(dst)&&dst.parent().is_some_and(|p|fs::create_dir_all(p).is_ok())&&rename(src,dst).is_ok();
@@ -345,7 +369,10 @@ fn settle(from:&Path,list:&[PathBuf],to:&Path)->(Option<PathBuf>,usize){
         let (src,dst)=(from.join(name),to.join(name));
         if !clear(&dst){left+=1;continue}
         // The list of another mod manager would switch the new parts off again.
-        if key(&name.to_string_lossy())!="mods/plugins.json"&&(alike(&src,&dst)||!present(&dst)&&place(&src,&dst)){continue}
+        // Preserve edited unselected files outside the live collision and script paths.
+        let k=logical(&name.to_string_lossy());
+        let inactive=rooms==Rooms::Existing && ROOM_FILES.contains(&k.as_str());
+        if !inactive && k!="mods/plugins.json"&&(alike(&src,&dst)||!present(&dst)&&place(&src,&dst)){continue}
         if place(&src,&aside.join(name)){used=true}else{left+=1}
     }
     (used.then_some(aside),left)
@@ -360,7 +387,7 @@ fn icon_path(icon:&Shortcut)->Option<PathBuf>{
     let p=desktop().ok()?.join(format!("{}.lnk",icon.name));
     if !redirect(&p)&&p.metadata().is_ok_and(|m|m.len()<1<<20) && fs::read(&p).is_ok_and(|x|hash(&x)==icon.sha256) {Some(p)}else{None}
 }
-fn plan(w:&Work,m:&Manifest)->R<Plan>{
+fn plan(w:&Work,m:&mut Manifest)->R<Plan>{
     let o=&w.o;
     w.step("start",(1,1),0,1,"Checking your game folders")?;
     let game=dir(&o.game)?;
@@ -369,6 +396,8 @@ fn plan(w:&Work,m:&Manifest)->R<Plan>{
     if overlaps(&game,&to)||overlaps(&data,&to){return Err("Choose a folder outside the original game and its data.".into())}
     let parent=to.parent().ok_or(PERM)?;
     let old=if existing(&to){Some(marker(&to)?)}else{None};
+    let rooms=choose(o.rooms,old.as_ref());
+    m.select(rooms);
     if o.action==Action::Update && old.is_none(){return Err(WRONG.into())}
     if old.is_some()&&o.action==Action::Install{return Err("Choose Update to refresh the existing copy.".into())}
     if to.exists()&&old.is_none()&&fs::read_dir(&to).map_err(|_|PERM)?.next().is_some(){
@@ -405,7 +434,7 @@ fn plan(w:&Work,m:&Manifest)->R<Plan>{
     {let mut s=w.status.lock().unwrap();s.need=need;s.free=free;}
     if o.low_space||free<need{return Err(SPACE.into())}
     if old.is_some()&&o.action==Action::Update{check_delete(&to)?}
-    Ok(Plan{game,data,to,previous:old,links,copies,cfg,mods,icon,need,free})
+    Ok(Plan{rooms,game,data,to,previous:old,links,copies,cfg,mods,icon,need,free})
 }
 fn preflight(w:&Work,pack:&mut Pack,p:&Plan)->R<()>{
     let entries=&pack.manifest.entries;
@@ -613,7 +642,7 @@ fn install(w:&Work,pack:&mut Pack,p:Plan)->R<String>{
         let report=format!("{} {}\r\nSource {}\r\nData {}\r\nDestination {}\r\nVerified {} files, including {} hard links and {} writable copies.\r\nRequired {} bytes including reserve. Available {} bytes.\r\nPrepared in {:.2} seconds.\r\n",
             settings.name,settings.version,display(&p.game),display(&p.data),display(&p.to),records.len(),p.links.len(),p.copies.len(),p.need,p.free,w.start.elapsed().as_secs_f64());
         records.push(fresh(w,stage.path(),LOG,"log",report.as_bytes())?);
-        let installed=Installed{format:OWNER.into(),version:settings.version.clone(),folder:p.to.clone(),
+        let installed=Installed{rooms:p.rooms,format:OWNER.into(),version:settings.version.clone(),folder:p.to.clone(),
             source:p.game.clone(),data:p.data.clone(),icon:info,files:records};
         let json=serde_json::to_vec(&installed).map_err(|_|PERM)?;
         // `receipt` reads no longer list than this.
@@ -653,7 +682,7 @@ fn install(w:&Work,pack:&mut Pack,p:Plan)->R<String>{
         stage.0=None;
         let mut msg=if p.previous.is_some(){"Your copy has been updated."}else{"Your copy is ready to play."}.to_string();
         if have_old{
-            let (aside,left)=settle(&old,&mine,&p.to);
+            let (aside,left)=settle(&old,&mine,&p.to,p.rooms);
             if let Some(d)=aside{msg+=&format!(" Files that you had changed are now in {}.",display(&d))}
             if left>0{msg+=&format!(" Move {left} of your own files that are still left at {}.",display(&old))}
             else{msg+=&discard(&old,&p.to,"previous copy")}
@@ -750,7 +779,7 @@ fn recover(w:&Work)->R<()>{
             return Err(format!("Move the older copy that is left at {} to another folder and start again.",display(&p)))
         }
         // Here the saves are compared as well: the new copy may have been played since.
-        let (aside,left)=settle(&p,&personal(w,&p,&receipt(&p)?.files,true)?,&to);
+        let (aside,left)=settle(&p,&personal(w,&p,&receipt(&p)?.files,true)?,&to,marker(&to)?.rooms);
         if left>0{return Err(format!("Move {left} of your own files that are still left at {}.",display(&p)))}
         discard(&p,&to,"previous copy");
         return match aside{
@@ -768,7 +797,7 @@ pub fn run(w:&Work)->R<String>{
     if w.o.action!=Action::Check{recover(w)?}
     if w.o.action==Action::Remove{return remove(w)}
     let mut pack=Pack::open(&pack_path())?;
-    let p=plan(w,&pack.manifest)?;
+    let p=plan(w,&mut pack.manifest)?;
     preflight(w,&mut pack,&p)?;
     if w.o.action==Action::Check{return Ok("All checks passed.".into())}
     install(w,&mut pack,p)
@@ -777,8 +806,8 @@ pub fn run(w:&Work)->R<String>{
 
 
 pub fn estimate(w:&Work)->R<()>{
-    let pack=Pack::open(&pack_path())?;
-    plan(w,&pack.manifest)?;
+    let mut pack=Pack::open(&pack_path())?;
+    plan(w,&mut pack.manifest)?;
     Ok(())
 }
 pub fn play(folder:&Path)->R<()>{
@@ -790,4 +819,39 @@ pub fn play(folder:&Path)->R<()>{
     if redirect(&exe)||!exe.metadata().is_ok_and(|s|s.len()==r.size){return Err(msg.into())}
     std::process::Command::new(exe).current_dir(to).spawn().map_err(|_|"Close the game or update your copy and try again.")?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn receipt_roundtrip_and_overrides(){
+        let mut m:Installed=serde_json::from_str(r#"{"format":"test","version":"1","source":"a","data":"b","folder":"c","icon":null,"files":[]}"#).unwrap();
+        assert_eq!(choose(None,None),Rooms::All);
+        assert_eq!(choose(None,Some(&m)),Rooms::All);
+        assert_eq!(choose(Some(Rooms::Existing),Some(&m)),Rooms::Existing);
+        m.rooms=Rooms::Existing;
+        m=serde_json::from_slice(&serde_json::to_vec(&m).unwrap()).unwrap();
+        assert_eq!(choose(None,Some(&m)),Rooms::Existing);
+        assert_eq!(choose(Some(Rooms::All),Some(&m)),Rooms::All);
+    }
+    #[test]
+    fn active_round_trip(){
+        let root=std::env::temp_dir().join(format!("phoenix-choice-{}",std::process::id()));
+        fs::create_dir(&root).unwrap();
+        fs::create_dir(root.join("mods")).unwrap();
+        let list=root.join("mods/active.txt");
+        fs::write(&list,"# my note\nPHOENIX-ROOM\n# phoenix-room\nother\nphoenix-remake\nPHOENIX-REMAKE\n").unwrap();
+        let mut s=Settings::default_file();
+        s.mods.retain(|m|m!="phoenix-room");
+        let off=String::from_utf8(active(&root,&s).unwrap()).unwrap();
+        assert_eq!(off,"# my note\r\nother\r\nphoenix-remake\r\n");
+        fs::write(&list,off).unwrap();
+        let on=String::from_utf8(active(&root,&Settings::default_file()).unwrap()).unwrap();
+        assert_eq!(on.lines().filter(|s|*s=="phoenix-room").count(),1);
+        assert!(on.contains("other\r\nphoenix-remake"));
+        fs::remove_file(list).unwrap();
+        fs::remove_dir(root.join("mods")).unwrap();
+        fs::remove_dir(root).unwrap();
+    }
 }

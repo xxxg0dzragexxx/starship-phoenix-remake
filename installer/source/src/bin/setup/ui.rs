@@ -26,12 +26,13 @@ fn px(dpi:u32,n:i32)->i32{(n*dpi as i32+48)/96}
 #[derive(Clone,Copy,PartialEq,Eq)]
 enum State{Start,Checking,Working,Finished,Fault,Existing}
 #[derive(Clone,Copy,PartialEq,Eq,Default)]
-enum Cmd {#[default] None,Game,To,Icon,Saves,Install,Retry,Cancel,Play,Remove,Update,Close}
+enum Cmd {#[default] None,Game,To,Bay,Icon,Saves,Install,Retry,Cancel,Play,Remove,Update,Close}
 impl Cmd{
     fn rect(self)->Bounds{
         match self{
             Self::Game=>(32,180,628,44),Self::To=>(32,262,628,44),
-            Self::Icon=>(32,353,295,32),Self::Saves=>(337,353,323,32),
+            Self::Bay=>(32,340,628,30),
+            Self::Icon=>(32,370,295,30),Self::Saves=>(337,370,323,30),
             Self::Remove=>(32,514,115,42),Self::Update=>(402,514,120,42),
             Self::Close=>(402,514,120,42),Self::None=>(0,0,0,0),_=>(534,514,126,42)
         }
@@ -40,7 +41,7 @@ impl Cmd{
         match self{
             Self::Install=>"install",Self::Play=>"play",Self::Update=>"update",Self::Retry=>"retry",
             Self::Cancel=>"cancel",Self::Close=>"close",Self::Remove=>"remove",Self::Icon=>"shortcut",
-            Self::Saves=>"saves",_=>"change"
+            Self::Bay=>"bay",Self::Saves=>"saves",_=>"change"
         }
     }
 }
@@ -67,13 +68,13 @@ fn banner(pack:&mut Pack)->Option<Picture>{
     Some(Picture{w:meta.width as usize,h:meta.height as usize,rgba})
 }
 struct Scene{
-    settings:Settings,banner:Option<Picture>,game:PathBuf,to:PathBuf,icon:bool,saves:bool,
+    settings:Settings,banner:Option<Picture>,game:PathBuf,to:PathBuf,bay:bool,applied_bay:bool,icon:bool,saves:bool,
     state:State,info:Status,eta:String,hover:Cmd,focus:Cmd,pressed:Cmd,existing:bool,
 }
 impl Scene{
     fn new(mut settings:Settings,banner:Option<Picture>)->Self{
         for (k,v) in Settings::default_file().texts{settings.texts.entry(k).or_insert(v);}
-        Self{settings,banner,game:PathBuf::new(),to:PathBuf::new(),icon:true,saves:false,
+        Self{settings,banner,game:PathBuf::new(),to:PathBuf::new(),bay:true,applied_bay:true,icon:true,saves:false,
             state:State::Start,info:Status::default(),eta:String::new(),hover:Cmd::None,focus:Cmd::None,
             pressed:Cmd::None,existing:false}
     }
@@ -82,9 +83,9 @@ impl Scene{
     fn controls(&self)->Vec<Cmd>{
         if self.busy(){return if self.info.committing{vec![]}else{vec![Cmd::Cancel]}}
         let mut v=vec![Cmd::Game,Cmd::To];
-        if self.state!=State::Finished{v.push(Cmd::Icon)}
+        if self.state!=State::Finished{v.extend([Cmd::Bay,Cmd::Icon])}
         if self.existing&&self.state!=State::Finished{
-            v.extend([Cmd::Saves,Cmd::Remove,Cmd::Update,Cmd::Play]);
+            v.extend([Cmd::Saves,Cmd::Remove,Cmd::Update]); if self.bay==self.applied_bay{v.push(Cmd::Play)}
         }else{
             v.push(Cmd::Close);
             v.push(match self.state{State::Finished=>Cmd::Play,State::Fault=>Cmd::Retry,_=>Cmd::Install});
@@ -205,7 +206,7 @@ impl Canvas{
         if s.state==State::Finished{
             self.text((32,353,628,32),s.text(if s.icon{"icon_done"}else{"no_icon"}),15,400,MINT,0);
         }
-        for (c,on) in [(Cmd::Icon,s.icon),(Cmd::Saves,s.saves)]{
+        for (c,on) in [(Cmd::Bay,s.bay),(Cmd::Icon,s.icon),(Cmd::Saves,s.saves)]{
             if (c==Cmd::Saves&&!s.existing)||s.state==State::Finished{continue}
             let (x,y,w,h)=c.rect();
             let active=s.hover==c||s.focus==c;
@@ -230,10 +231,10 @@ impl Canvas{
         if pct>0{self.box_at((32,452,(628*pct as i32/100).max(6),6),if s.state==State::Fault{PINK}else{MINT},if s.state==State::Fault{PINK}else{MINT},3)}
         self.text((32,466,628,43),&s.info.step,14,400,if s.state==State::Fault{WHITE}else{SOFT},DT_WORDBREAK);
         for c in s.controls(){
-            if matches!(c,Cmd::Game|Cmd::To|Cmd::Saves|Cmd::Icon){continue}
+            if matches!(c,Cmd::Game|Cmd::To|Cmd::Saves|Cmd::Icon|Cmd::Bay){continue}
             let b=c.rect();
             let active=s.hover==c||s.focus==c;
-            let primary=matches!(c,Cmd::Install|Cmd::Play|Cmd::Retry);
+            let primary=matches!(c,Cmd::Install|Cmd::Play|Cmd::Retry)||c==Cmd::Update&&s.bay!=s.applied_bay;
             let fill=if primary{if s.pressed==c{0x5ebfaf}else if active{0xaff4e6}else{MINT}}
                 else if active{0x2b3944}else if c==Cmd::Remove{BG}else{FIELD};
             let edge=if s.focus==c{WHITE}else if primary||c==Cmd::Remove{fill}else{EDGE};
@@ -281,7 +282,7 @@ pub fn render()->R<()>{
         (State::Finished,"finished",100,s.text("complete_hint").to_owned()),
         (State::Fault,"fault",10,"Repair data/packets/Surfaces/winner19/03/clusters.bin in the RAC-RS Launcher and try again. No changes were kept.".into()),
         (State::Existing,"existing",100,s.text("existing_hint").to_owned())]{
-        s.state=state;s.info.percent=pct;s.info.step=detail;s.existing=state==State::Existing;
+        s.state=state;s.info.percent=pct;s.info.step=detail;s.existing=state==State::Existing;s.bay=!s.existing;s.applied_bay=s.bay;
         s.eta=if state==State::Working{"About 40 s left".into()}else{String::new()};
         for scale in [100,150,200]{
             let c=unsafe{draw(&s,96*scale/100)}.ok_or("No drawing surface.")?;
@@ -381,6 +382,7 @@ impl App{
         if let Some(g)=games.first(){
             scene.game=g.clone();scene.to=job::default_to(g,&scene.settings);
         }
+        scene.bay=job::remembered(&scene.to)==Rooms::All;scene.applied_bay=scene.bay;
         let mut app=Self{scene,games,dpi:96,run:None,pending:None,close_after:false,paused:false,refresh:false};
         app.recheck();
         app
@@ -392,7 +394,7 @@ impl App{
         s.info=Status::default();
         s.existing=job::existing(&s.to);
         s.state=if s.existing{State::Existing}else{State::Start};
-        s.info.step=s.text(if s.game.as_os_str().is_empty(){"pick_first"}else if s.existing{"existing_hint"}else{"ready_hint"}).to_owned();
+        s.info.step=s.text(if s.game.as_os_str().is_empty(){"pick_first"}else if s.existing&&s.bay!=s.applied_bay{"rooms_hint"}else if s.existing{"existing_hint"}else{"ready_hint"}).to_owned();
         if s.game.as_os_str().is_empty(){return}
         if let Some(run)=&self.run{
             run.w.cancel.store(true,Ordering::Relaxed);
@@ -416,7 +418,7 @@ impl App{
         }
         let s=&mut self.scene;
         let w=Work::new(Options{game:s.game.clone(),to:s.to.clone(),action,delete_saves:s.saves,
-            icon:!preview&&s.icon,threads:5,..Default::default()});
+            rooms:Some(if s.bay{Rooms::All}else{Rooms::Existing}),icon:!preview&&s.icon,threads:5,..Default::default()});
         let work=w.clone();
         let task=std::thread::spawn(move||{
             if preview{job::estimate(&work).map(|_|String::new())}else{work.run()}
@@ -456,9 +458,9 @@ impl App{
             return
         }
         if let Some(action)=self.pending.take(){self.refresh=false;self.start(action);return}
-        if self.refresh{self.refresh=false;self.recheck();return}
+        if self.refresh{self.refresh=false;self.start(Action::Check);return}
         let s=&mut self.scene;
-        s.focus=Cmd::None;s.hover=Cmd::None;s.pressed=Cmd::None;s.eta.clear();
+        if !run.preview{s.focus=Cmd::None;s.hover=Cmd::None;s.pressed=Cmd::None;s.eta.clear();}
         let status=run.w.status.lock().unwrap().clone();
         if status.need!=0{s.info.need=status.need;s.info.free=status.free;}
         if run.preview{
@@ -473,7 +475,7 @@ impl App{
                     DestroyWindow(h);return
                 }
                 Ok(msg)=>{
-                    s.info.percent=100;s.state=State::Finished;s.existing=true;
+                    s.info.percent=100;s.state=State::Finished;s.existing=true;s.applied_bay=s.bay;
                     s.info.step=if msg.matches('.').count()>1{msg}else{s.text("complete_hint").to_owned()};
                 }
                 Err(msg)=>{
@@ -516,13 +518,18 @@ impl App{
             Cmd::Game=>{
                 if let Some(g)=pick_game(h,self){
                     self.scene.to=job::default_to(&g,&self.scene.settings);
-                    self.scene.game=g;self.scene.saves=false;self.recheck();
+                    self.scene.game=g;self.scene.bay=job::remembered(&self.scene.to)==Rooms::All;self.scene.applied_bay=self.scene.bay;self.scene.saves=false;self.recheck();
                 }
             }
             Cmd::To=>{
                 if let Some(p)=select_folder(h,self.scene.text("select_copy"),&self.scene.to){
-                    self.scene.to=p;self.scene.saves=false;self.recheck();
+                    self.scene.to=p;self.scene.bay=job::remembered(&self.scene.to)==Rooms::All;self.scene.applied_bay=self.scene.bay;self.scene.saves=false;self.recheck();
                 }
+            }
+            Cmd::Bay=>{
+                self.scene.bay=!self.scene.bay;
+                self.recheck();
+                self.scene.focus=Cmd::Bay;
             }
             Cmd::Icon=>self.scene.icon=!self.scene.icon,
             Cmd::Saves=>self.scene.saves=!self.scene.saves,
@@ -663,3 +670,27 @@ pub fn run(){
 }
 
 
+
+#[cfg(test)]
+mod room_controls {
+    use super::*;
+    #[test]
+    fn selecting_a_different_layout_requires_update() {
+        let mut s=Scene::new(Settings::default_file(),None);
+        assert!(s.bay && s.controls().contains(&Cmd::Bay));
+        assert_eq!(s.text(Cmd::Bay.name()),"Add the new cargo bay");
+        s.existing=true;
+        s.state=State::Existing;
+        for applied in [true,false] {
+            s.applied_bay=applied;
+            s.bay=applied;
+            assert!(s.controls().contains(&Cmd::Play));
+            s.bay=!applied;
+            assert!(!s.controls().contains(&Cmd::Play));
+            assert!(s.controls().contains(&Cmd::Update));
+            assert!(s.icon && !s.saves);
+        }
+        s.state=State::Working;
+        assert!(!s.controls().contains(&Cmd::Bay));
+    }
+}

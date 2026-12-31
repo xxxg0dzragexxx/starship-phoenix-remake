@@ -11,7 +11,7 @@ use std::{env,fs::{self,File},io::Write,path::{Path,PathBuf},sync::{Arc,Mutex,at
 enum Action {#[default] Install, Check, Update, Remove}
 #[derive(Clone,Default)]
 struct Options {
-    game:PathBuf,to:PathBuf,action:Action,delete_saves:bool,icon:bool,threads:usize,
+    rooms:Option<Rooms>,game:PathBuf,to:PathBuf,action:Action,delete_saves:bool,icon:bool,threads:usize,
     log:Option<PathBuf>,low_space:bool,no_links:bool,fail:String,cancel_at:String,
 }
 impl Options {
@@ -26,6 +26,10 @@ impl Options {
                 "--to"=>o.to=i.next().ok_or(bad)?.into(),
                 "--log"=>o.log=Some(i.next().ok_or(bad)?.into()),
                 "--threads"=>o.threads=i.next().ok_or(bad)?.parse().map_err(|_|bad)?,
+                "--rooms" if o.rooms.is_none()=>o.rooms=Some(match i.next().map(String::as_str) {
+                    Some("all")=>Rooms::All, Some("existing")=>Rooms::Existing,
+                    _=>return Err("Use --rooms all or --rooms existing.".into())
+                }),
                 "--no-icon"=>o.icon=false,
                 "--delete-saves"=>o.delete_saves=true,
                 "--check"|"--update"|"--remove" if o.action==Action::Install=>{
@@ -120,4 +124,19 @@ fn main(){
     let state=w.status.lock().unwrap();
     message(&w.o,&format!("{}\nNeeded {} bytes, free {} bytes.\nElapsed {:.2} s.",msg,state.need,state.free,w.start.elapsed().as_secs_f64()));
     std::process::exit(code)
+}
+
+#[cfg(test)]
+mod choices {
+    use super::*;
+    fn parse(extra:&str)->R<Options>{
+        Options::parse(&format!("--quiet --game game --to copy {extra}").split_whitespace().map(String::from).collect::<Vec<_>>())
+    }
+    #[test]
+    fn room_arguments(){
+        assert_eq!(parse("--update").unwrap().rooms,None);
+        assert_eq!(parse("--rooms all").unwrap().rooms,Some(Rooms::All));
+        assert_eq!(parse("--rooms existing --check").unwrap().rooms,Some(Rooms::Existing));
+        for bad in ["--rooms","--rooms both","--rooms all --rooms existing"]{assert!(parse(bad).is_err())}
+    }
 }

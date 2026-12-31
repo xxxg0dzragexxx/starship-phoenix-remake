@@ -7,7 +7,7 @@ use std::{collections::{BTreeMap,HashSet},fs::{self,File},io::{Read,Seek,SeekFro
 use std::os::windows::fs::MetadataExt;
 
 pub type R<T> = Result<T,String>;
-pub const MAGIC: &[u8;8]=b"PHXPK001";
+pub const MAGIC: &[u8;8]=b"PHXPK002";
 pub const LIMIT: usize=768<<20;
 pub const BAD: &str="Download phoenix.pack again and put the complete file beside Setup.";
 pub const NOTICE: &str="Phoenix and RAC-RS 3 RACSLIM1 codec - GNU General Public License version 3";
@@ -53,6 +53,8 @@ impl Settings {
 pub struct Base {pub path:String,pub sha256:String,pub size:usize}
 #[derive(Clone,Serialize,Deserialize)]
 pub struct Entry {
+    // None is shared. The two variants can have different bytes at one logical path.
+    pub rooms:Option<Rooms>,
     pub path:String, pub kind:String, pub size:usize, pub sha256:String,
     pub originals:Vec<Base>, pub offset:u64, pub length:usize, pub codec:String,
     pub payload_sha256:String, pub stride:usize, pub bias:u8,
@@ -60,18 +62,44 @@ pub struct Entry {
     // difference, so a file whose parts moved still goes into the package as a difference only.
     #[serde(default,skip_serializing_if="Vec::is_empty")] pub pieces:Vec<[usize;2]>,
 }
+#[derive(Clone,Copy,Debug,Default,Eq,PartialEq,Hash,Serialize,Deserialize)]
+#[serde(rename_all="lowercase")]
+pub enum Rooms { #[default] All, Existing }
+
+pub const ROOM_FILES:[&str;3]=[
+    "data/phoenix/ground.txt","mods/phoenix-room/main.luau","mods/phoenix-room/omni-mod.json"
+];
+
+impl Entry {
+    pub fn selected(&self,rooms:Rooms)->bool { self.rooms.is_none() || self.rooms==Some(rooms) }
+}
+
 #[derive(Serialize,Deserialize)]
 pub struct Manifest {
     pub version:String,pub settings:Settings,pub entries:Vec<Entry>,pub notice:String
 }
 impl Manifest {
+    /// Call once, after validating the entire physical stream, before planning a copy.
+    pub fn select(&mut self,rooms:Rooms){
+        self.entries.retain(|e|e.selected(rooms));
+        if rooms==Rooms::Existing { self.settings.mods.retain(|id|id!="phoenix-room"); }
+    }
     pub fn validate(&self,end:u64)->bool {
         if self.version!=self.settings.version || !self.settings.validate() || self.entries.is_empty(){return false}
         let mut at=16;
         let mut seen=HashSet::new();
+        if !self.settings.mods.iter().any(|m|m=="phoenix-room")
+            || !self.settings.mods.iter().any(|m|m=="phoenix-remake"){return false}
+        let mut unique=HashSet::new();
         for e in &self.entries {
             let path=logical(&e.path);
-            if !safe_path(&e.path) || !seen.insert(path.clone()) || e.size>LIMIT || e.length>LIMIT+(8<<20)
+            if !unique.insert((path.clone(),&e.sha256)){return false}
+            for rooms in [Rooms::All, Rooms::Existing] {
+                if e.selected(rooms) && !seen.insert((rooms,path.clone())) {return false}
+            }
+            if ROOM_FILES.contains(&path.as_str()) && e.rooms!=Some(Rooms::All){return false}
+            if path.starts_with("mods/phoenix-room/") && !ROOM_FILES.contains(&path.as_str()){return false}
+            if !safe_path(&e.path) || e.size>LIMIT || e.length>LIMIT+(8<<20)
               || e.offset!=at || !valid_hash(&e.sha256) || !valid_hash(&e.payload_sha256)
               || e.originals.iter().any(|b|!safe_path(&b.path)||!valid_hash(&b.sha256)||b.size>LIMIT)
               || matches!(path.split('/').next(),Some("player"|"phoenix-remake"))
@@ -87,8 +115,24 @@ impl Manifest {
             }
             at+=e.length as u64;
         }
+        // Only the ground and the two mod files can be absent from one tree.
+        for (_,path) in &seen {
+            if !ROOM_FILES.contains(&path.as_str()) && [Rooms::All,Rooms::Existing].iter()
+                .any(|&r|!seen.contains(&(r,path.clone()))){return false}
+        }
+        for path in ROOM_FILES.into_iter().chain(["rac3-play.exe","data/phoenix/files.txt",
+            "data/phoenix/remake.txt","data/phoenix/light.txt","mods/phoenix-remake/mod.json",
+            "data/phoenix/pages/03/pages/pages.pack","data/maps/03/irradiance.bin","data/maps/03/room.rt",
+            "data/packets/surfaces/winner19/03/lights.bin","data/packets/surfaces/winner19/03/clusters.bin"]) {
+            if !seen.contains(&(Rooms::All,path.to_string())){return false}
+        }
+        for path in ["data/phoenix/remake.txt","data/phoenix/files.txt","data/maps/03/irradiance.bin",
+            "data/phoenix/pages/03/pages/pages.pack","data/maps/03/room.rt",
+            "data/packets/surfaces/winner19/03/lights.bin","data/packets/surfaces/winner19/03/clusters.bin"] {
+            if !self.entries.iter().any(|e|logical(&e.path)==path && e.rooms==Some(Rooms::Existing)){return false}
+        }
         at==end && self.settings.extra_originals.keys().all(|k|self.entries.iter().any(|e|e.path==*k&&e.kind=="delta"))
-        && (self.settings.banner.is_empty() || self.entries.iter().any(|e|e.path==self.settings.banner&&e.kind=="whole"&&e.size<=32<<20))
+        && (self.settings.banner.is_empty() || self.entries.iter().any(|e|e.path==self.settings.banner&&e.rooms.is_none()&&e.kind=="whole"&&e.size<=32<<20))
     }
 }
 pub struct Pack {pub file:File,pub manifest:Manifest}
@@ -191,4 +235,61 @@ pub fn files(root:&Path)->R<Vec<(String,PathBuf)>> {
     }
     let mut out=vec![];walk(root,root,&mut out)?;
     out.sort_unstable_by(|a,b|a.0.cmp(&b.0));Ok(out)
+}
+
+#[cfg(test)]
+mod choice_tests {
+    use super::*;
+    fn sample()->Manifest{
+        let settings=Settings::default_file();
+        let mut entries=Vec::new();
+        let mut at=16;
+        let mut add=|path:&str,rooms:Option<Rooms>|{
+            let sha=hash(&[if rooms==Some(Rooms::Existing){1}else{0}]);
+            entries.push(Entry{path:path.to_string(),rooms,kind:"whole".into(),size:1,sha256:sha.clone(),
+                originals:vec![],offset:at,length:1,codec:"raw".into(),payload_sha256:sha,stride:0,bias:0,pieces:vec![]});
+            at+=1;
+        };
+        for path in ROOM_FILES{add(path,Some(Rooms::All))}
+        for path in ["rac3-play.exe","data/phoenix/light.txt","mods/phoenix-remake/mod.json",settings.banner.as_str()]{
+            add(path,None)
+        }
+        for path in ["data/phoenix/remake.txt","data/phoenix/files.txt","data/maps/03/irradiance.bin",
+            "data/phoenix/pages/03/pages/pages.pack","data/maps/03/room.rt",
+            "data/packets/surfaces/winner19/03/lights.bin","data/packets/surfaces/winner19/03/clusters.bin"] {
+            add(path,Some(Rooms::All));
+            add(path,Some(Rooms::Existing));
+        }
+        Manifest{version:settings.version.clone(),settings,entries,notice:NOTICE.into()}
+    }
+    #[test]
+    fn project_both_trees(){
+        for choice in [Rooms::All,Rooms::Existing] {
+            let mut m=sample();
+            assert!(m.validate(16+m.entries.len() as u64));
+            m.select(choice);
+            assert_eq!(m.settings.mods.len(),if choice==Rooms::All{2}else{1});
+            assert_eq!(m.entries.len(),if choice==Rooms::All{14}else{11});
+            assert_eq!(m.entries.iter().filter(|e|e.path=="rac3-play.exe").count(),1);
+            assert_eq!(m.entries.iter().any(|e|e.path.ends_with("ground.txt")),choice==Rooms::All);
+            let list=m.entries.iter().find(|e|e.path.ends_with("/files.txt")).unwrap();
+            assert_eq!(list.rooms,Some(choice));
+        }
+    }
+    #[test]
+    fn reject_overlaps_gaps_and_duplicate_payloads(){
+        let mut m=sample();
+        let end=16+m.entries.len() as u64;
+        m.entries[0].rooms=None;
+        assert!(!m.validate(end));
+        m.entries[0].rooms=Some(Rooms::All);
+        m.entries.last_mut().unwrap().rooms=None;
+        assert!(!m.validate(end));
+        m.entries.last_mut().unwrap().rooms=Some(Rooms::Existing);
+        m.entries.last_mut().unwrap().offset+=1;
+        assert!(!m.validate(end));
+        m.entries.last_mut().unwrap().offset-=1;
+        m.entries.last_mut().unwrap().sha256=hash(&[0]);
+        assert!(!m.validate(end));
+    }
 }
